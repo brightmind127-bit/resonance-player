@@ -204,6 +204,8 @@ object WidgetRenderer {
     private val SEEK_IDS = listOf(
         R.id.seek0, R.id.seek1, R.id.seek2, R.id.seek3, R.id.seek4,
         R.id.seek5, R.id.seek6, R.id.seek7, R.id.seek8, R.id.seek9,
+        R.id.seek10, R.id.seek11, R.id.seek12, R.id.seek13, R.id.seek14,
+        R.id.seek15, R.id.seek16, R.id.seek17, R.id.seek18, R.id.seek19,
     )
 
     @Volatile private var app: Context? = null
@@ -355,6 +357,12 @@ object WidgetRenderer {
             setInt(R.id.play_bg, "setColorFilter", accent)
             setInt(R.id.btn_play, "setColorFilter", onAccent)
             listOf(R.id.btn_prev, R.id.btn_next, R.id.btn_rew, R.id.btn_fwd).forEach { setInt(it, "setColorFilter", fg) }
+            if (layout != R.layout.widget_small) {
+                setTextViewText(R.id.skip_back_txt, com.resonance.player.data.Prefs.skipBackSec.value.toString())
+                setTextViewText(R.id.skip_fwd_txt, com.resonance.player.data.Prefs.skipFwdSec.value.toString())
+                setTextColor(R.id.skip_back_txt, fg)
+                setTextColor(R.id.skip_fwd_txt, fg)
+            }
 
             if (d.missing) {
                 val setup = PendingIntent.getActivity(
@@ -374,7 +382,7 @@ object WidgetRenderer {
                 setOnClickPendingIntent(R.id.btn_prev, WidgetActions.pending(ctx, id, WidgetActions.PREV))
                 setOnClickPendingIntent(R.id.btn_rew, WidgetActions.pending(ctx, id, WidgetActions.REW))
                 setOnClickPendingIntent(R.id.btn_fwd, WidgetActions.pending(ctx, id, WidgetActions.FWD))
-                // Tap anywhere on the play bar to jump there (10 tap zones).
+                // Tap anywhere on the play bar to jump there (20 tap zones).
                 if (layout != R.layout.widget_small) SEEK_IDS.forEachIndexed { i, zone ->
                     setOnClickPendingIntent(zone, WidgetActions.pending(ctx, id, WidgetActions.SEEK_BASE + i))
                 }

@@ -1,1 +1,3 @@
-- Widget setup is easier to read: each group of options (what it controls, style, edge decoration, accent colour, layout) now sits in its own thin, subtle box
+- Wide widget: the play bar now has its own full-width row under the song and buttons, so it's easy to tap
+- Finer jumps: tap anywhere on a widget's play bar (20 spots across)
+- Skip back / forward are now rounded arrows with the seconds shown inside — in widgets, the notification and the player

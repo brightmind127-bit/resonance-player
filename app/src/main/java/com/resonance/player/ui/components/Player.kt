@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -729,12 +730,13 @@ private fun SkipButton(forward: Boolean, secs: Int, onClick: () -> Unit) {
         },
         contentAlignment = Alignment.Center,
     ) {
+        // Rounded arrow with the number of seconds inside.
         Icon(
-            if (forward) Icons.Rounded.FastForward else Icons.Rounded.FastRewind, if (forward) "Forward" else "Back",
-            Modifier.size(30.dp).rotate(rot.value),
+            Icons.Rounded.Replay, if (forward) "Forward $secs seconds" else "Back $secs seconds",
+            Modifier.size(40.dp).rotate(rot.value).graphicsLayer { scaleX = if (forward) -1f else 1f },
         )
         Text("$secs", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp))
+            fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

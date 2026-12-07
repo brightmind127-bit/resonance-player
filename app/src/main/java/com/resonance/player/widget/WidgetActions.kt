@@ -29,7 +29,7 @@ object WidgetActions {
     const val PREV = 3
     const val REW = 4
     const val FWD = 5
-    /** SEEK_BASE + n (n = 0..9) jumps to that tenth of the track. */
+    /** SEEK_BASE + n (n = 0..19) jumps to that twentieth of the track. */
     const val SEEK_BASE = 20
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -58,10 +58,10 @@ object WidgetActions {
             PREV -> player.seekToPrevious()
             REW -> seekBackward(player)
             FWD -> seekForward(player)
-            in SEEK_BASE until SEEK_BASE + 10 -> {
+            in SEEK_BASE until SEEK_BASE + 20 -> {
                 val dur = player.duration
                 if (dur != androidx.media3.common.C.TIME_UNSET && dur > 0) {
-                    val fraction = (cmd - SEEK_BASE + 0.5f) / 10f
+                    val fraction = (cmd - SEEK_BASE + 0.5f) / 20f
                     player.seekTo((dur * fraction).toLong())
                     if (!player.isPlaying) player.play()
                 }

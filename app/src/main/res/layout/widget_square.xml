@@ -119,6 +119,56 @@
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek10"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek11"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek12"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek13"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek14"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek15"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek16"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek17"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek18"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
+                    <FrameLayout
+                        android:id="@+id/seek19"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1" />
                 </LinearLayout>
             </FrameLayout>
         </LinearLayout>
@@ -128,14 +178,28 @@
             android:layout_marginTop="4dp"
             android:gravity="center"
             android:orientation="horizontal">
-        <ImageButton
-            android:id="@+id/btn_rew"
+        <FrameLayout
             android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@android:color/transparent"
-            android:scaleType="fitCenter"
-            android:padding="7dp"
-            android:src="@drawable/ic_w_rewind" />
+            android:layout_height="32dp">
+            <ImageButton
+                android:id="@+id/btn_rew"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:scaleType="fitCenter"
+                android:padding="4dp"
+                android:src="@drawable/ic_w_rewind" />
+            <TextView
+                android:id="@+id/skip_back_txt"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginTop="2dp"
+                android:text="10"
+                android:textColor="@color/widget_text"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+        </FrameLayout>
         <ImageButton
             android:id="@+id/btn_prev"
             android:layout_width="38dp"
@@ -171,14 +235,28 @@
             android:scaleType="fitCenter"
             android:padding="6dp"
             android:src="@drawable/ic_w_next" />
-        <ImageButton
-            android:id="@+id/btn_fwd"
+        <FrameLayout
             android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@android:color/transparent"
-            android:scaleType="fitCenter"
-            android:padding="7dp"
-            android:src="@drawable/ic_w_forward" />
+            android:layout_height="32dp">
+            <ImageButton
+                android:id="@+id/btn_fwd"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:scaleType="fitCenter"
+                android:padding="4dp"
+                android:src="@drawable/ic_w_forward" />
+            <TextView
+                android:id="@+id/skip_fwd_txt"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginTop="2dp"
+                android:text="10"
+                android:textColor="@color/widget_text"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+        </FrameLayout>
         </LinearLayout>
     </LinearLayout>
     <ImageView
