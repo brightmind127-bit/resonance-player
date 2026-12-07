@@ -11,6 +11,9 @@ data class WidgetConfig(
     val sourceId: String = "",
     val showArt: Boolean = true,
     val layout: String = LAYOUT_AUTO,
+    /** Edge decoration: auto (library = gold, playlist = silver, music = none), none, gold, silver. */
+    val ornament: String = ORNAMENT_AUTO,
+    val ornamentAlpha: Int = 85,
 ) {
     companion object {
         const val STYLE_GLASS = 0
@@ -29,6 +32,11 @@ data class WidgetConfig(
         /** A whole library: continues whichever of its items you listened to last. */
         const val SOURCE_LIBRARY = "library"
         const val SOURCE_PLAYLIST = "playlist"
+
+        const val ORNAMENT_AUTO = "auto"
+        const val ORNAMENT_NONE = "none"
+        const val ORNAMENT_GOLD = "gold"
+        const val ORNAMENT_SILVER = "silver"
 
         const val LAYOUT_AUTO = "auto"
         val LAYOUTS = listOf(LAYOUT_AUTO, "small", "medium", "square", "large")
@@ -55,6 +63,8 @@ object WidgetConfigStore {
             sourceId = p.getString(k + "sourceId", "") ?: "",
             showArt = p.getBoolean(k + "art", true),
             layout = p.getString(k + "layout", WidgetConfig.LAYOUT_AUTO) ?: WidgetConfig.LAYOUT_AUTO,
+            ornament = p.getString(k + "orn", WidgetConfig.ORNAMENT_AUTO) ?: WidgetConfig.ORNAMENT_AUTO,
+            ornamentAlpha = p.getInt(k + "ornA", 85),
         )
     }
 
@@ -68,6 +78,8 @@ object WidgetConfigStore {
             .putString(k + "sourceId", c.sourceId)
             .putBoolean(k + "art", c.showArt)
             .putString(k + "layout", c.layout)
+            .putString(k + "orn", c.ornament)
+            .putInt(k + "ornA", c.ornamentAlpha)
             .apply()
     }
 

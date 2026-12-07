@@ -293,24 +293,38 @@ object WidgetRenderer {
                 }
             } else setViewVisibility(R.id.art, View.GONE)
 
-            // Distinct look per widget kind so they're never confused:
-            // library = gold ornamental frame, playlist = silver ornamental frame, music = clean.
-            val kindFrame = when (cfg.source) {
-                WidgetConfig.SOURCE_BOOK, WidgetConfig.SOURCE_LIBRARY -> R.drawable.widget_frame_library
-                WidgetConfig.SOURCE_PLAYLIST -> R.drawable.widget_frame_playlist
-                else -> 0
+            // Edge decoration: gold or silver filigree corners with a fine line, instead of a coloured border.
+            val ornament = when (cfg.ornament) {
+                WidgetConfig.ORNAMENT_AUTO -> when (cfg.source) {
+                    WidgetConfig.SOURCE_BOOK, WidgetConfig.SOURCE_LIBRARY -> WidgetConfig.ORNAMENT_GOLD
+                    WidgetConfig.SOURCE_PLAYLIST -> WidgetConfig.ORNAMENT_SILVER
+                    else -> WidgetConfig.ORNAMENT_NONE
+                }
+                else -> cfg.ornament
             }
-            if (kindFrame != 0) {
-                // Ornamental frame keeps its own gold (library) or silver (playlist) colours — no tint.
-                val frameColor = if (kindFrame == R.drawable.widget_frame_playlist) 0xFFE0E3E6.toInt() else 0xFFE9C46A.toInt()
+            val corners = listOf(R.id.corner_tl, R.id.corner_tr, R.id.corner_br, R.id.corner_bl)
+            if (ornament == WidgetConfig.ORNAMENT_GOLD || ornament == WidgetConfig.ORNAMENT_SILVER) {
+                val gold = ornament == WidgetConfig.ORNAMENT_GOLD
+                val lineColor = if (gold) 0xFFD4AF37.toInt() else 0xFFC9CCD1.toInt()
+                val a = (cfg.ornamentAlpha.coerceIn(5, 100) * 255 / 100)
                 setViewVisibility(R.id.frame, View.VISIBLE)
-                setImageViewResource(R.id.frame, kindFrame)
-                setInt(R.id.frame, "setColorFilter", Color.TRANSPARENT)
-                // The ornament itself marks the widget kind; the small corner badge would clash with it.
-                setViewVisibility(R.id.badge, View.GONE)
-                frameColor.hashCode()
+                setImageViewResource(R.id.frame, R.drawable.widget_frame_line)
+                setInt(R.id.frame, "setColorFilter", lineColor)
+                setInt(R.id.frame, "setImageAlpha", (a * 0.7f).toInt())
+                corners.forEach {
+                    setViewVisibility(it, View.VISIBLE)
+                    setImageViewResource(it, if (gold) R.drawable.widget_corner_gold else R.drawable.widget_corner_silver)
+                    setInt(it, "setImageAlpha", a)
+                }
+                val showBadge = cfg.source == WidgetConfig.SOURCE_BOOK || cfg.source == WidgetConfig.SOURCE_LIBRARY ||
+                    cfg.source == WidgetConfig.SOURCE_PLAYLIST
+                setViewVisibility(R.id.badge, if (showBadge) View.VISIBLE else View.GONE)
+                setImageViewResource(R.id.badge, if (cfg.source == WidgetConfig.SOURCE_PLAYLIST) R.drawable.ic_w_playlist else R.drawable.ic_w_book)
+                setInt(R.id.badge, "setColorFilter", lineColor)
+                setInt(R.id.badge, "setImageAlpha", a)
             } else {
                 setViewVisibility(R.id.frame, View.GONE)
+                corners.forEach { setViewVisibility(it, View.GONE) }
                 setViewVisibility(R.id.badge, View.GONE)
             }
 

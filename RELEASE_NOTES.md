@@ -1,4 +1,3 @@
-- New ornamental widget frames instead of coloured borders:
-  - Library widgets: gold frame with arabesque corner flourishes and a diamond motif
-  - Playlist widgets: the same design in silver
-  - Music widgets stay clean
+- Widget edges: the coloured border is replaced by an elegant gold or silver filigree (corner ornaments with a fine line)
+- Auto: gold for library widgets, silver for playlist widgets, none for music — or pick Gold, Silver or None for any widget
+- New "Decoration visibility" slider in widget setup to make the ornament subtle or bold

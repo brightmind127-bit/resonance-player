@@ -176,6 +176,19 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             Label("Background opacity ${cfg.opacity}%")
             Slider(cfg.opacity.toFloat(), { cfg = cfg.copy(opacity = it.toInt()) }, valueRange = 10f..100f)
         }
+        Label("Edge decoration")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                WidgetConfig.ORNAMENT_AUTO to "Auto", WidgetConfig.ORNAMENT_GOLD to "Gold", WidgetConfig.ORNAMENT_SILVER to "Silver",
+                WidgetConfig.ORNAMENT_NONE to "None",
+            ).forEach { (k, l) -> FilterChip(cfg.ornament == k, { cfg = cfg.copy(ornament = k) }, label = { Text(l) }) }
+        }
+        Text("Auto: gold filigree for library widgets, silver for playlists, none for music.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (cfg.ornament != WidgetConfig.ORNAMENT_NONE) {
+            Label("Decoration visibility ${cfg.ornamentAlpha}%")
+            Slider(cfg.ornamentAlpha.toFloat(), { cfg = cfg.copy(ornamentAlpha = it.toInt()) }, valueRange = 10f..100f)
+        }
         Label("Accent colour")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             WidgetConfig.ACCENTS.forEach { a ->
@@ -236,7 +249,15 @@ private fun Preview(cfg: WidgetConfig, title: String) {
             .padding(18.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg).padding(12.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg)
+                .then(
+                    previewOrnament(cfg)?.let { c ->
+                        Modifier.border(1.5.dp, c.copy(alpha = cfg.ornamentAlpha / 100f), RoundedCornerShape(24.dp))
+                            .padding(3.dp)
+                            .border(0.8.dp, c.copy(alpha = cfg.ornamentAlpha / 160f), RoundedCornerShape(21.dp))
+                    } ?: Modifier
+                )
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (cfg.showArt) {
@@ -294,5 +315,18 @@ private fun PickerDropdown(label: String, options: List<Pair<String, String>>, s
                 )
             }
         }
+    }
+}
+
+private fun previewOrnament(cfg: WidgetConfig): Color? {
+    val o = if (cfg.ornament == WidgetConfig.ORNAMENT_AUTO) when (cfg.source) {
+        WidgetConfig.SOURCE_BOOK, WidgetConfig.SOURCE_LIBRARY -> WidgetConfig.ORNAMENT_GOLD
+        WidgetConfig.SOURCE_PLAYLIST -> WidgetConfig.ORNAMENT_SILVER
+        else -> WidgetConfig.ORNAMENT_NONE
+    } else cfg.ornament
+    return when (o) {
+        WidgetConfig.ORNAMENT_GOLD -> Color(0xFFD4AF37)
+        WidgetConfig.ORNAMENT_SILVER -> Color(0xFFC9CCD1)
+        else -> null
     }
 }
