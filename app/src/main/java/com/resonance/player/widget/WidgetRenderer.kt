@@ -294,20 +294,21 @@ object WidgetRenderer {
             } else setViewVisibility(R.id.art, View.GONE)
 
             // Distinct look per widget kind so they're never confused:
-            // library = double "barrier" frame + book badge, playlist = dashed frame + list badge, music = clean.
+            // library = gold ornamental frame, playlist = silver ornamental frame, music = clean.
             val kindFrame = when (cfg.source) {
                 WidgetConfig.SOURCE_BOOK, WidgetConfig.SOURCE_LIBRARY -> R.drawable.widget_frame_library
                 WidgetConfig.SOURCE_PLAYLIST -> R.drawable.widget_frame_playlist
                 else -> 0
             }
             if (kindFrame != 0) {
-                val frameColor = if (cfg.style == WidgetConfig.STYLE_ACCENT || coverStyle) accent.takeIf { coverStyle } ?: fg else cfg.accent
+                // Ornamental frame keeps its own gold (library) or silver (playlist) colours — no tint.
+                val frameColor = if (kindFrame == R.drawable.widget_frame_playlist) 0xFFE0E3E6.toInt() else 0xFFE9C46A.toInt()
                 setViewVisibility(R.id.frame, View.VISIBLE)
                 setImageViewResource(R.id.frame, kindFrame)
-                setInt(R.id.frame, "setColorFilter", frameColor)
-                setViewVisibility(R.id.badge, View.VISIBLE)
-                setImageViewResource(R.id.badge, if (kindFrame == R.drawable.widget_frame_playlist) R.drawable.ic_w_playlist else R.drawable.ic_w_book)
-                setInt(R.id.badge, "setColorFilter", frameColor)
+                setInt(R.id.frame, "setColorFilter", Color.TRANSPARENT)
+                // The ornament itself marks the widget kind; the small corner badge would clash with it.
+                setViewVisibility(R.id.badge, View.GONE)
+                frameColor.hashCode()
             } else {
                 setViewVisibility(R.id.frame, View.GONE)
                 setViewVisibility(R.id.badge, View.GONE)

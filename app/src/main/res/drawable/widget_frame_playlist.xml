@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#00000000" />
-    <stroke android:width="2.5dp" android:color="#FFFFFFFF" android:dashWidth="12dp" android:dashGap="7dp" />
-    <corners android:radius="24dp" />
-</shape>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <stroke android:width="1.6dp" android:color="#FFF2F2F2" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item android:left="5dp" android:top="5dp" android:right="5dp" android:bottom="5dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#00000000" />
+            <stroke android:width="0.8dp" android:color="#FF9EA3A8" />
+            <corners android:radius="19dp" />
+        </shape>
+    </item>
+    <item android:gravity="top|left" android:width="34dp" android:height="34dp" android:drawable="@drawable/orn_silver_tl" />
+    <item android:gravity="top|right" android:width="34dp" android:height="34dp" android:drawable="@drawable/orn_silver_tr" />
+    <item android:gravity="bottom|left" android:width="34dp" android:height="34dp" android:drawable="@drawable/orn_silver_bl" />
+    <item android:gravity="bottom|right" android:width="34dp" android:height="34dp" android:drawable="@drawable/orn_silver_br" />
+    <item android:gravity="top|center_horizontal" android:width="44dp" android:height="12dp" android:top="-1dp" android:drawable="@drawable/orn_silver_top" />
+    <item android:gravity="bottom|center_horizontal" android:width="44dp" android:height="12dp" android:bottom="-1dp" android:drawable="@drawable/orn_silver_bottom" />
+</layer-list>

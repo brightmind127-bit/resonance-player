@@ -1,3 +1,4 @@
-- Playlist widgets are now fully independent: a playlist widget only plays that playlist and resumes it at the song where you left off, even after playing music, books or other playlists
-- Music, each playlist and each library book now keep separate places, so widgets never show or play each other's content
-- Widget setup: pick the library item, library or playlist from a tap-to-open dropdown menu
+- New ornamental widget frames instead of coloured borders:
+  - Library widgets: gold frame with arabesque corner flourishes and a diamond motif
+  - Playlist widgets: the same design in silver
+  - Music widgets stay clean
