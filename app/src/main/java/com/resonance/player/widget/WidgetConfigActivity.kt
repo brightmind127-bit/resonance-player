@@ -11,6 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -93,7 +97,7 @@ class WidgetConfigActivity : ComponentActivity() {
             val darkMode by Prefs.darkMode.flow.collectAsState()
             val amoled by Prefs.amoled.flow.collectAsState()
             ResonanceTheme(themeId, darkMode, amoled) {
-                ConfigScreen(initial) { cfg ->
+                ConfigScreen(widgetId, initial) { cfg ->
                     WidgetConfigStore.put(this, widgetId, cfg)
                     WidgetRenderer.renderNow(this, widgetId) // draw before closing so it's never left blank
                     setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
@@ -105,26 +109,44 @@ class WidgetConfigActivity : ComponentActivity() {
 }
 
 @Composable
-private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) {
+private fun ConfigScreen(widgetId: Int, initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) {
     var cfg by remember { mutableStateOf(initial) }
     val data by UserStore.data.collectAsState()
     val books = data.libraries.flatMap { l -> l.books.map { l.name to it } }
+    val ctx = LocalContext.current
+    // This widget's real size on the home screen, plus a few common sizes to try.
+    val sizes = remember(widgetId) { previewSizes(ctx, widgetId) }
+    var sizeIndex by remember { mutableStateOf(0) }
+    val (pw, ph) = sizes[sizeIndex].second
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(20.dp),
+    ) {
+        // Pinned: always visible while scrolling the options below, and updates live.
+        Column(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Widget setup", style = MaterialTheme.typography.titleLarge)
+            LivePreview(widgetId, cfg, pw, ph)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                sizes.forEachIndexed { i, (label, _) ->
+                    FilterChip(sizeIndex == i, { sizeIndex = i }, label = { Text(label) })
+                }
+            }
+        }
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    Column(
+        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Widget setup", style = MaterialTheme.typography.headlineMedium)
-        Text("Every widget is independent — give each one its own look, size and what it plays. Resize it on your home screen any time.",
+        Text("Every widget is independent — give each one its own look, size and what it plays. " +
+            "The preview above is exactly what your home screen will show. Size chips only change the preview: " +
+            "resize the real widget on your home screen (long-press it).",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-        Preview(cfg, when (cfg.source) {
-            WidgetConfig.SOURCE_BOOK -> books.firstOrNull { it.second.id == cfg.sourceId }?.second?.name ?: "Choose a book"
-            WidgetConfig.SOURCE_PLAYLIST -> data.playlists.firstOrNull { it.id == cfg.sourceId }?.name ?: "Choose a playlist"
-            WidgetConfig.SOURCE_ANY -> "Now playing"
-            WidgetConfig.SOURCE_LIBRARY -> data.libraries.firstOrNull { it.id == cfg.sourceId }?.name ?: "Choose a library"
-            else -> "Your music"
-        })
 
         Section {
         Label("What this widget controls")
@@ -274,6 +296,66 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
         }
         if (!targetOk) Text("Pick an item above first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Button(onClick = { onSave(cfg) }, Modifier.fillMaxWidth().height(52.dp), enabled = targetOk) { Text("Save widget") }
+    }
+    }
+}
+
+/** "This widget" at its real size first, then common sizes (approximate grid cells). Sizes in dp. */
+private fun previewSizes(ctx: android.content.Context, id: Int): List<Pair<String, Pair<Int, Int>>> {
+    val mgr = AppWidgetManager.getInstance(ctx)
+    val o = runCatching { mgr.getAppWidgetOptions(id) }.getOrNull()
+    val dm = ctx.resources.displayMetrics
+    var w = o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+    var h = o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+    if (w <= 0 || h <= 0) {
+        val info = runCatching { mgr.getAppWidgetInfo(id) }.getOrNull()
+        w = ((info?.minWidth ?: 0) / dm.density).toInt().takeIf { it > 0 } ?: 300
+        h = ((info?.minHeight ?: 0) / dm.density).toInt().takeIf { it > 0 } ?: 110
+    }
+    val screenW = dm.widthPixels / dm.density
+    val col = (screenW - 16f) / 4f
+    val row = col * 1.05f
+    fun cells(c: Int, r: Int) = (c * col - 16).toInt() to (r * row - 16).toInt()
+    return listOf(
+        "This widget · ${w}×${h}" to (w to h),
+        "4×1" to cells(4, 1), "4×2" to cells(4, 2), "4×3" to cells(4, 3), "2×2" to cells(2, 2), "5×2" to cells(5, 2),
+    )
+}
+
+/** Shows the real home-screen widget (same drawing code), scaled to fit, with taps blocked. */
+@Composable
+private fun LivePreview(id: Int, cfg: WidgetConfig, wDp: Int, hDp: Int) {
+    val ctx = LocalContext.current
+    var views by remember { mutableStateOf<android.widget.RemoteViews?>(null) }
+    LaunchedEffect(cfg, wDp, hDp) {
+        kotlinx.coroutines.delay(60) // let quick slider moves settle
+        views = runCatching { WidgetRenderer.previewViews(ctx, id, cfg, wDp, hDp) }.getOrNull()
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF2B2F3A), Color(0xFF3B3346), Color(0xFF4A3340))))
+            .padding(10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val s = minOf(1f, maxWidth.value / wDp, 210f / hDp)
+        Box(Modifier.size((wDp * s).dp, (hDp * s).dp), contentAlignment = Alignment.Center) {
+            AndroidView(
+                factory = { c ->
+                    object : android.widget.FrameLayout(c) {
+                        // Preview only: taps never reach the widget's buttons.
+                        override fun onInterceptTouchEvent(ev: android.view.MotionEvent?) = true
+                    }
+                },
+                update = { host ->
+                    val v = views
+                    if (v != null) {
+                        host.removeAllViews()
+                        runCatching { host.addView(v.apply(host.context, host)) }
+                    }
+                },
+                modifier = Modifier.requiredSize(wDp.dp, hDp.dp).graphicsLayer { scaleX = s; scaleY = s },
+            )
+        }
     }
 }
 

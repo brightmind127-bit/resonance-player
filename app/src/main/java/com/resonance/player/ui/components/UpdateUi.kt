@@ -81,6 +81,7 @@ fun UpdateDialog(r: Updater.Release, onClose: () -> Unit, onNever: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                ReleaseFacts(r)
                 Text("What's new", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
                 Box(
                     Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(16.dp))
@@ -119,7 +120,11 @@ private fun DownloadStatus(r: Updater.Release) {
         Column(Modifier.padding(top = 14.dp)) {
             when (val s = dl) {
                 is Updater.DownloadState.Running -> {
-                    Text("Downloading… ${(s.progress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Downloading… ${(s.progress * 100).toInt()}%" +
+                            (if (r.sizeBytes > 0) "  ·  ${Updater.formatBytes((r.sizeBytes * s.progress).toLong())} of ${Updater.formatBytes(r.sizeBytes)}" else ""),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                     SmoothProgress(s.progress, Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp))
                 }
                 is Updater.DownloadState.Ready -> {
@@ -186,6 +191,7 @@ fun UpdatesSettingsSection() {
                     Spacer(Modifier.width(8.dp))
                     Text("Version ${r.versionName} is available", style = MaterialTheme.typography.titleSmall)
                 }
+                ReleaseFacts(r)
                 Text("Patch notes", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
                 Text(r.notes.ifBlank { "Bug fixes and improvements." }, style = MaterialTheme.typography.bodySmall)
                 DownloadStatus(r)
@@ -231,5 +237,23 @@ fun UpdatesSettingsSection() {
             }
             Switch(auto, { auto = it; Updater.setAutoCheck(ctx, it) })
         }
+    }
+}
+
+
+/** Release date/time and how much data the download uses. */
+@Composable
+private fun ReleaseFacts(r: Updater.Release) {
+    val date = r.releasedText()
+    val size = r.sizeText()
+    if (date == null && size == null) return
+    Column(
+        Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (date != null) Text("Released: $date", style = MaterialTheme.typography.bodyMedium)
+        if (size != null) Text("Download: $size of data (free on Wi-Fi; uses your mobile data plan otherwise)",
+            style = MaterialTheme.typography.bodyMedium)
     }
 }

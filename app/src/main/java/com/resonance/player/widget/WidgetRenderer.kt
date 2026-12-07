@@ -269,19 +269,82 @@ object WidgetRenderer {
 
     @Volatile private var app: Context? = null
 
+    /** Which layout to use and which frame size, so the frame never squeezes the player. */
+    class Plan(val layout: Int, val variant: Int, val insets: FloatArray)
+
+    /** Minimum room (dp) each layout needs to show everything without clipping. */
+    private fun needs(layout: Int): Pair<Int, Int> = when (layout) {
+        R.layout.widget_large -> 210 to 170
+        R.layout.widget_square -> 110 to 112
+        R.layout.widget_medium -> 210 to 76
+        else -> 130 to 54
+    }
+
+    private fun plainLayout(w: Int, h: Int) = when {
+        h >= 130 && w >= 230 -> R.layout.widget_large
+        h >= 130 -> R.layout.widget_square
+        w >= 180 -> R.layout.widget_medium
+        else -> R.layout.widget_small
+    }
+
+    private val layoutFor = mapOf(
+        "small" to R.layout.widget_small, "medium" to R.layout.widget_medium,
+        "square" to R.layout.widget_square, "large" to R.layout.widget_large,
+    )
+
+    /**
+     * Keeps the layout the widget would have without a frame and shrinks the frame (full → medium → small)
+     * until the player fits inside it. Only if even the small frame doesn't leave room does an automatic
+     * layout step down to a more compact one.
+     */
+    fun plan(cfg: WidgetConfig, wDp: Int, hDp: Int): Plan? {
+        val art = WidgetFrames.byId(cfg.ornament) ?: return null
+        val w = if (wDp > 0) wDp else 300
+        val h = if (hDp > 0) hDp else 110
+        val first = if (cfg.layout != WidgetConfig.LAYOUT_AUTO) layoutFor[cfg.layout] ?: R.layout.widget_medium else plainLayout(w, h)
+        val candidates = if (cfg.layout != WidgetConfig.LAYOUT_AUTO) listOf(first) else when (first) {
+            R.layout.widget_large -> listOf(R.layout.widget_large, R.layout.widget_medium, R.layout.widget_small)
+            R.layout.widget_square -> listOf(R.layout.widget_square, R.layout.widget_small)
+            R.layout.widget_medium -> listOf(R.layout.widget_medium, R.layout.widget_small)
+            else -> listOf(R.layout.widget_small)
+        }
+        for (layout in candidates) {
+            val (nw, nh) = needs(layout)
+            for (v in FrameArt.SCALES.indices) {
+                val i = art.insets(w.toFloat(), h.toFloat(), v)
+                if (w - i[0] - i[2] >= nw && h - i[1] - i[3] >= nh) return Plan(layout, v, i)
+            }
+        }
+        val last = candidates.last()
+        return Plan(last, FrameArt.SCALES.lastIndex, art.insets(w.toFloat(), h.toFloat(), FrameArt.SCALES.lastIndex))
+    }
+
     private fun render(ctx: Context, id: Int, now: NowState) {
         app = ctx.applicationContext
         val mgr = AppWidgetManager.getInstance(ctx)
         val cfg = WidgetConfigStore.get(ctx, id)
         val opts = runCatching { mgr.getAppWidgetOptions(id) }.getOrNull()
-        val widgetWidthDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
-        val widgetHeightDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+        val w = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+        val h = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+        mgr.updateAppWidget(id, buildViews(ctx, id, cfg, now, w, h, single = false))
+    }
+
+    /**
+     * The exact widget the home screen would show for [cfg] at [wDp] x [hDp], for the live preview in setup.
+     * Call on the main thread.
+     */
+    fun previewViews(ctx: Context, id: Int, cfg: WidgetConfig, wDp: Int, hDp: Int): RemoteViews {
+        val app = ctx.applicationContext
+        return buildViews(app, id, cfg, readNow(app), wDp, hDp, single = true)
+    }
+
+    private fun buildViews(ctx: Context, id: Int, cfg: WidgetConfig, now: NowState, widgetWidthDp: Int, widgetHeightDp: Int, single: Boolean): RemoteViews {
         // Illustrated frame (if chosen): the panel sits inside it, so the content gets padded in.
         val frameArt = WidgetFrames.byId(cfg.ornament)
-        val frameInsets = frameArt?.insets(widgetWidthDp.toFloat(), widgetHeightDp.toFloat()) ?: floatArrayOf(0f, 0f, 0f, 0f)
+        val framePlan = plan(cfg, widgetWidthDp, widgetHeightDp)
+        val frameInsets = framePlan?.insets ?: floatArrayOf(0f, 0f, 0f, 0f)
         val density = ctx.resources.displayMetrics.density
         val innerWidthDp = widgetWidthDp - (frameInsets[0] + frameInsets[2]).toInt()
-        val innerHeightDp = widgetHeightDp - (frameInsets[1] + frameInsets[3]).toInt()
         val d = display(cfg, now)
         val art: Bitmap? = if (cfg.showArt && d.artUri != null) Artwork.loadBlocking(ctx, d.artUri, 200) else null
 
@@ -427,11 +490,11 @@ object WidgetRenderer {
                     (frameInsets[2] * density).toInt(), (frameInsets[3] * density).toInt(),
                 )
                 setViewVisibility(R.id.deco, View.VISIBLE)
-                setImageViewResource(R.id.deco, frameArt.base)
+                setImageViewResource(R.id.deco, frameArt.bases[framePlan?.variant ?: 0])
                 setInt(R.id.deco, "setImageAlpha", a)
                 if (cfg.frameAnim) {
                     setViewVisibility(R.id.deco_glow, View.VISIBLE)
-                    setImageViewResource(R.id.deco_glow_img, frameArt.glow)
+                    setImageViewResource(R.id.deco_glow_img, frameArt.glows[framePlan?.variant ?: 0])
                     setInt(R.id.deco_glow_img, "setImageAlpha", (a * 0.9f).toInt())
                 } else setViewVisibility(R.id.deco_glow, View.GONE)
             } else {
@@ -528,22 +591,10 @@ object WidgetRenderer {
             }
         }
 
-        val layoutFor = mapOf(
-            "small" to R.layout.widget_small, "medium" to R.layout.widget_medium,
-            "square" to R.layout.widget_square, "large" to R.layout.widget_large,
-        )
-        val views: RemoteViews = when {
+        return when {
+            framePlan != null -> build(framePlan.layout)
             cfg.layout != WidgetConfig.LAYOUT_AUTO -> build(layoutFor[cfg.layout] ?: R.layout.widget_medium)
-            // With a frame, pick the layout that fits the space left inside it.
-            frameArt != null && widgetWidthDp > 0 && widgetHeightDp > 0 -> build(
-                when {
-                    innerHeightDp >= 120 && innerWidthDp >= 220 -> R.layout.widget_large
-                    innerHeightDp >= 120 && innerWidthDp < 180 -> R.layout.widget_square
-                    innerWidthDp >= 170 && innerHeightDp >= 56 -> R.layout.widget_medium
-                    else -> R.layout.widget_small
-                }
-            )
-            Build.VERSION.SDK_INT >= 31 -> RemoteViews(
+            !single && Build.VERSION.SDK_INT >= 31 -> RemoteViews(
                 mapOf(
                     SizeF(50f, 40f) to build(R.layout.widget_small),
                     SizeF(180f, 40f) to build(R.layout.widget_medium),
@@ -551,21 +602,8 @@ object WidgetRenderer {
                     SizeF(230f, 130f) to build(R.layout.widget_large),
                 )
             )
-            else -> {
-                val o = mgr.getAppWidgetOptions(id)
-                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
-                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 60)
-                build(
-                    when {
-                        h >= 130 && w >= 230 -> R.layout.widget_large
-                        h >= 130 -> R.layout.widget_square
-                        w >= 180 -> R.layout.widget_medium
-                        else -> R.layout.widget_small
-                    }
-                )
-            }
+            else -> build(plainLayout(if (widgetWidthDp > 0) widgetWidthDp else 250, if (widgetHeightDp > 0) widgetHeightDp else 60))
         }
-        mgr.updateAppWidget(id, views)
     }
 
     private fun contrast(color: Int): Int =

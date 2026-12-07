@@ -42,7 +42,24 @@ object Updater {
     data class Release(
         val versionCode: Long, val versionName: String, val title: String,
         val notes: String, val apkUrl: String, val pageUrl: String,
-    )
+        /** When the release was published (epoch ms), 0 if unknown. */
+        val publishedAt: Long = 0,
+        /** Download size of the APK in bytes, 0 if unknown. */
+        val sizeBytes: Long = 0,
+    ) {
+        /** e.g. "7 Dec 2026 · 6:44 PM", in the phone's time zone and language. */
+        fun releasedText(): String? = publishedAt.takeIf { it > 0 }?.let {
+            val z = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault())
+            z.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy · h:mm a"))
+        }
+        fun sizeText(): String? = sizeBytes.takeIf { it > 0 }?.let { formatBytes(it) }
+    }
+
+    fun formatBytes(b: Long): String = when {
+        b >= 1_000_000 -> String.format(java.util.Locale.US, "%.1f MB", b / 1_000_000.0)
+        b >= 1_000 -> "${b / 1_000} KB"
+        else -> "$b B"
+    }
 
     sealed interface DownloadState {
         data class Running(val progress: Float) : DownloadState
@@ -125,10 +142,14 @@ object Updater {
             val code = tag.substringAfterLast('.').filter { it.isDigit() }.toLongOrNull() ?: return null
             val assets = json.optJSONArray("assets")
             var apk = ""
+            var size = 0L
             if (assets != null) for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
-                if (a.optString("name").endsWith(".apk")) { apk = a.optString("browser_download_url"); break }
+                if (a.optString("name").endsWith(".apk")) {
+                    apk = a.optString("browser_download_url"); size = a.optLong("size", 0); break
+                }
             }
+            val published = runCatching { java.time.Instant.parse(json.optString("published_at")).toEpochMilli() }.getOrDefault(0L)
             Release(
                 versionCode = code,
                 versionName = tag.removePrefix("v"),
@@ -136,6 +157,8 @@ object Updater {
                 notes = cleanNotes(json.optString("body")),
                 apkUrl = apk,
                 pageUrl = json.optString("html_url"),
+                publishedAt = published,
+                sizeBytes = size,
             )
         } finally {
             conn.disconnect()
