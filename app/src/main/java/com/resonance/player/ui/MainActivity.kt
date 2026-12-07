@@ -83,10 +83,14 @@ import com.resonance.player.ui.screens.SongPickerScreen
 import com.resonance.player.ui.screens.ThemePickerScreen
 import com.resonance.player.ui.theme.ResonanceTheme
 import com.resonance.player.util.FileMeta
+import com.resonance.player.update.Updater
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_PLAYER = "open_player"
+        const val EXTRA_SHOW_UPDATE = "show_update"
     }
 
     private val nav = Navigator()
@@ -105,6 +109,9 @@ class MainActivity : ComponentActivity() {
         PlayerConnection.connect(this)
         checkPermission()
         if (!hasAudioPermission.value) requestPermissions()
+        // New app session: show the update popup again unless that version was skipped for good.
+        Updater.closedThisSession.value = null
+        lifecycleScope.launch { Updater.check(this@MainActivity) }
         handleIntent(intent)
 
         setContent {
@@ -143,6 +150,10 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.getBooleanExtra(EXTRA_OPEN_PLAYER, false)) nav.playerOpen.value = true
+        if (intent.getBooleanExtra(EXTRA_SHOW_UPDATE, false)) {
+            Updater.closedThisSession.value = null
+            lifecycleScope.launch { Updater.check(this@MainActivity, force = true, notify = false) }
+        }
         if (intent.action == Intent.ACTION_VIEW) {
             val uri = intent.data ?: return
             val name = runCatching { FileMeta.displayName(this, uri).substringBeforeLast('.') }.getOrDefault("Audio")
@@ -241,6 +252,7 @@ private fun AppRoot(hasPermission: Boolean, onRequestPermission: () -> Unit) {
             NowPlayingScreen(onClose = { nav.playerOpen.value = false })
         }
         UiHost()
+        com.resonance.player.ui.components.UpdatePopupHost()
     }
 }
 

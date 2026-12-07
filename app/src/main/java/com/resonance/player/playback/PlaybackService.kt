@@ -18,6 +18,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -88,11 +89,15 @@ class PlaybackService : MediaSessionService() {
         session = s
         PlaybackExtras.player = player
 
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider.Builder(this).build().also { it.setSmallIcon(R.drawable.ic_stat_ripple) }
+        )
         restoreQueue()
         AudioEffects.attach(player.audioSessionId)
         openSystemEffectSession()
         observeSettings()
         scheduleWidgetUpdate()
+        scope.launch { runCatching { com.resonance.player.update.Updater.check(this@PlaybackService) } }
     }
 
     // The system media panel places the first custom button to the right of Play and the
@@ -169,7 +174,7 @@ class PlaybackService : MediaSessionService() {
         }
         val title = player.currentMediaItem?.mediaMetadata?.title ?: "Ripple"
         val n: Notification = NotificationCompat.Builder(this, START_CHANNEL)
-            .setSmallIcon(R.drawable.ic_w_note)
+            .setSmallIcon(R.drawable.ic_stat_ripple)
             .setContentTitle(title)
             .setSilent(true)
             .setOngoing(true)

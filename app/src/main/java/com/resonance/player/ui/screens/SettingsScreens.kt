@@ -220,6 +220,9 @@ fun SettingsScreen(showBack: Boolean = true) {
             }
         }
 
+        item { SectionHeader("Updates") }
+        item { com.resonance.player.ui.components.UpdatesSettingsSection() }
+
         item { SectionHeader("About") }
         item {
             LinkRow(Icons.Rounded.Info, "Ripple", "Plays MP3, AAC/M4A/M4B, FLAC, OGG/Vorbis, Opus, WAV, AMR, MIDI*, WebM/MKA and more. (*depends on your phone)") {}

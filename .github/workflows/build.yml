@@ -31,6 +31,10 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/Ripple-v1.0.${{ github.run_number }}.apk
 
+      - name: Release notes
+        run: |
+          if [ -f RELEASE_NOTES.md ]; then cp RELEASE_NOTES.md notes.md; else git log -1 --pretty=%B | grep -v -E '^(Co-Authored-By|Claude-Session):' > notes.md; fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: Ripple-apk
@@ -41,5 +45,5 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Ripple v1.0.${{ github.run_number }}
-          body: Install the APK below on your Android phone (Android 8.0+). Each new build installs over the previous one and keeps your data.
+          body_path: notes.md
           files: out/*.apk

@@ -1,0 +1,8 @@
+- New name and icon: Resonance is now Ripple
+- All text is readable in every theme (fixed dark text on dark backgrounds)
+- Settings now has its own tab, with one-tap theme switching at the top
+- Add your own cover photo to any song or library item (⋮ › Change cover photo)
+- X button on the mini player to stop and close the player completely
+- Cleaner progress bars and a new seek bar you can tap or drag
+- Skip back is now on the left and skip forward on the right in the notification
+- Update checker: get a notification and a popup with patch notes when a new version is out, and update right from the app (Settings › Updates)
