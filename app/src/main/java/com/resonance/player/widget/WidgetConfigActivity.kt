@@ -324,7 +324,7 @@ private fun Preview(cfg: WidgetConfig, title: String) {
       Box(Modifier.fillMaxWidth()) {
         if (frame != null) Image(
             painterResource(frame.thumb), null,
-            Modifier.matchParentSize().graphicsLayer { alpha = (cfg.ornamentAlpha / 100f) * glow },
+            Modifier.matchParentSize().graphicsLayer { this.alpha = (cfg.ornamentAlpha / 100f) * glow },
             contentScale = ContentScale.FillBounds,
         )
         Row(
