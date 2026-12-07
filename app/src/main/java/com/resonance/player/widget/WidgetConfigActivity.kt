@@ -116,6 +116,7 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             else -> "Your music"
         })
 
+        Section {
         Label("What this widget controls")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(cfg.source == WidgetConfig.SOURCE_NOW, { cfg = cfg.copy(source = WidgetConfig.SOURCE_NOW, sourceId = "") },
@@ -161,6 +162,8 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             ) { cfg = cfg.copy(sourceId = it) }
         }
 
+        }
+        Section {
         Label("Style")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WidgetConfig.STYLE_NAMES.forEachIndexed { i, n -> FilterChip(cfg.style == i, { cfg = cfg.copy(style = i) }, label = { Text(n) }) }
@@ -176,6 +179,8 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             Label("Background opacity ${cfg.opacity}%")
             Slider(cfg.opacity.toFloat(), { cfg = cfg.copy(opacity = it.toInt()) }, valueRange = 10f..100f)
         }
+        }
+        Section {
         Label("Edge decoration")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
@@ -189,6 +194,8 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             Label("Decoration visibility ${cfg.ornamentAlpha}%")
             Slider(cfg.ornamentAlpha.toFloat(), { cfg = cfg.copy(ornamentAlpha = it.toInt()) }, valueRange = 10f..100f)
         }
+        }
+        Section {
         Label("Accent colour")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             WidgetConfig.ACCENTS.forEach { a ->
@@ -199,6 +206,8 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
                 )
             }
         }
+        }
+        Section {
         Label("Layout")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WidgetConfig.LAYOUTS.forEachIndexed { i, l ->
@@ -211,6 +220,7 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             Text("Show cover art", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(cfg.showArt, { cfg = cfg.copy(showArt = it) })
         }
+        }
         val targetOk = when (cfg.source) {
             WidgetConfig.SOURCE_BOOK -> books.any { it.second.id == cfg.sourceId }
             WidgetConfig.SOURCE_LIBRARY -> data.libraries.any { it.id == cfg.sourceId }
@@ -220,6 +230,18 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
         if (!targetOk) Text("Pick an item above first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Button(onClick = { onSave(cfg) }, Modifier.fillMaxWidth().height(52.dp), enabled = targetOk) { Text("Save widget") }
     }
+}
+
+/** A thin, subtle outlined box that groups one set of options. */
+@Composable
+private fun Section(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .border(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
 }
 
 @Composable

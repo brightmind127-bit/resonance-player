@@ -1,4 +1,1 @@
-- Widgets now show a play bar (wide, square and large sizes) that moves while playing, in the widget's accent colour
-- Tap anywhere on the widget's play bar to jump to that point
-- Small skip back / skip forward buttons added to the wide and square widgets (large already had them)
-- Large widgets show the elapsed time and length under the bar
+- Widget setup is easier to read: each group of options (what it controls, style, edge decoration, accent colour, layout) now sits in its own thin, subtle box
