@@ -158,6 +158,7 @@ object PlayerConnection {
             return
         }
         val items = book.tracks.indices.map { MediaIds.bookTrack(book, it) }
+        MusicContext.save(context) // remember the music queue so the Music widget can return to it
         playItems(context, items, idx, pos, shuffle = false, source = "book:${book.id}")
         withController(context) { it.repeatMode = Player.REPEAT_MODE_OFF }
     }

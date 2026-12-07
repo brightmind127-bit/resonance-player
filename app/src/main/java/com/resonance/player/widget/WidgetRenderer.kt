@@ -100,9 +100,32 @@ object WidgetRenderer {
             .apply()
     }
 
+    /** Last music (non-library) item, so the Music widget keeps it while a book plays. */
+    fun saveMusicSnapshot(ctx: Context, player: Player) {
+        val item = player.currentMediaItem ?: return
+        val dur = player.duration
+        ctx.getSharedPreferences("widget_music", Context.MODE_PRIVATE).edit()
+            .putString("id", item.mediaId)
+            .putString("title", item.mediaMetadata.title?.toString())
+            .putString("artist", item.mediaMetadata.artist?.toString())
+            .putInt("progress", if (dur != C.TIME_UNSET && dur > 0) (player.currentPosition * 1000 / dur).toInt() else 0)
+            .apply()
+    }
+
     private fun display(cfg: WidgetConfig, now: NowState): Display {
         val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress)
         when (cfg.source) {
+            WidgetConfig.SOURCE_NOW -> {
+                val nowIsMusic = now.mediaId != null && MediaIds.parseBook(now.mediaId) == null
+                if (nowIsMusic) return nowDisplay
+                val empty = Display("Music", "Tap play to shuffle your music", "", null, false, 0)
+                val sp = app?.getSharedPreferences("widget_music", Context.MODE_PRIVATE) ?: return empty
+                val id = sp.getString("id", null) ?: return empty
+                return Display(
+                    sp.getString("title", null) ?: "Music", sp.getString("artist", null) ?: "",
+                    "Paused · tap play to switch back", MediaIds.uriOf(id).toString(), false, sp.getInt("progress", 0),
+                )
+            }
             WidgetConfig.SOURCE_BOOK -> {
                 val book = UserStore.findBook(cfg.sourceId) ?: return nowDisplay.copy(extra = "Book was removed")
                 val playingThis = MediaIds.parseBook(now.mediaId)?.first == book.id
@@ -129,7 +152,10 @@ object WidgetRenderer {
         return nowDisplay
     }
 
+    @Volatile private var app: Context? = null
+
     private fun render(ctx: Context, id: Int, now: NowState) {
+        app = ctx.applicationContext
         val mgr = AppWidgetManager.getInstance(ctx)
         val cfg = WidgetConfigStore.get(ctx, id)
         val d = display(cfg, now)

@@ -56,8 +56,10 @@ class PlaybackService : MediaSessionService() {
     private var tickCount = 0
 
     companion object {
-        const val CMD_REWIND = "resonance.REWIND"
-        const val CMD_FORWARD = "resonance.FORWARD"
+        // Ids are chosen so the panel shows skip-back on the left and forward/close on the right.
+        const val CMD_REWIND = "ripple.1_back"
+        const val CMD_FORWARD = "ripple.2_forward"
+        const val CMD_CLOSE = "ripple.2_close"
         private const val NOTIFICATION_ID = 1001
         private const val START_CHANNEL = "resonance_start"
     }
@@ -100,20 +102,27 @@ class PlaybackService : MediaSessionService() {
         scope.launch { runCatching { com.resonance.player.update.Updater.check(this@PlaybackService) } }
     }
 
-    // The system media panel places the first custom button to the right of Play and the
-    // second on the far left, so Forward goes first to keep ⏪ on the left and ⏩ on the right.
-    private fun customLayout(): List<CommandButton> = listOf(
-        CommandButton.Builder()
-            .setDisplayName("Forward ${Prefs.skipFwdSec.value}s")
-            .setIconResId(R.drawable.ic_w_forward)
-            .setSessionCommand(SessionCommand(CMD_FORWARD, Bundle.EMPTY))
-            .build(),
-        CommandButton.Builder()
+    private fun customLayout(): List<CommandButton> {
+        val back = CommandButton.Builder()
             .setDisplayName("Back ${Prefs.skipBackSec.value}s")
             .setIconResId(R.drawable.ic_w_rewind)
             .setSessionCommand(SessionCommand(CMD_REWIND, Bundle.EMPTY))
-            .build(),
-    )
+            .build()
+        val second = if (Prefs.notifButtons.value == "back_forward") {
+            CommandButton.Builder()
+                .setDisplayName("Forward ${Prefs.skipFwdSec.value}s")
+                .setIconResId(R.drawable.ic_w_forward)
+                .setSessionCommand(SessionCommand(CMD_FORWARD, Bundle.EMPTY))
+                .build()
+        } else {
+            CommandButton.Builder()
+                .setDisplayName("Close")
+                .setIconResId(R.drawable.ic_w_close)
+                .setSessionCommand(SessionCommand(CMD_CLOSE, Bundle.EMPTY))
+                .build()
+        }
+        return listOf(back, second)
+    }
 
     private fun observeSettings() {
         scope.launch { Prefs.skipSilence.flow.collect { player.skipSilenceEnabled = it } }
@@ -132,7 +141,7 @@ class PlaybackService : MediaSessionService() {
             SleepTimer.endOfTrack.collect { player.pauseAtEndOfMediaItems = it }
         }
         scope.launch {
-            combine(Prefs.skipBackSec.flow, Prefs.skipFwdSec.flow) { a, b -> a to b }.drop(1).collect {
+            combine(Prefs.skipBackSec.flow, Prefs.skipFwdSec.flow, Prefs.notifButtons.flow) { a, b, c -> "$a$b$c" }.drop(1).collect {
                 session?.setCustomLayout(customLayout())
             }
         }
@@ -212,9 +221,28 @@ class PlaybackService : MediaSessionService() {
 
     private fun saveState(flush: Boolean) {
         saveBookProgress(flush)
-        QueueStore.save(this, player)
+        saveQueues()
         WidgetRenderer.saveSnapshot(this, player)
         if (flush) UserStore.saveNow()
+    }
+
+    private fun saveQueues() {
+        QueueStore.save(this, player)
+        MusicContext.save(this)
+    }
+
+    /** Notification ✕: stop everything and remove the player from the notification panel. */
+    private fun closeEverything() {
+        player.pause()
+        saveState(flush = true)
+        SleepTimer.cancel()
+        PlaybackExtras.abLoop.value = null
+        player.stop()
+        player.clearMediaItems()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        runCatching { getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
+        WidgetRenderer.updateAll(this)
+        stopSelf()
     }
 
     private fun saveBookProgress(flush: Boolean) {
@@ -256,7 +284,7 @@ class PlaybackService : MediaSessionService() {
         }
         SleepTimer.tick(player)
         if (tickCount % 10 == 0 || loop == null) saveBookProgress(flush = false)
-        if (tickCount % 150 == 0) QueueStore.save(this, player) // ~every 15s with loop, else 150s
+        if (tickCount % 150 == 0) saveQueues() // ~every 15s with loop, else 150s
         if (tickCount % 50 == 0) scheduleWidgetUpdate()
     }
 
@@ -297,7 +325,7 @@ class PlaybackService : MediaSessionService() {
             if (bookId != lastBookId || bookId == null) applySpeedFor(mediaItem)
             PlaybackExtras.abLoop.value?.let { if (it.mediaId != mediaItem?.mediaId) PlaybackExtras.abLoop.value = null }
             if (bookId != null) saveBookProgress(flush = true)
-            QueueStore.save(this@PlaybackService, player)
+            saveQueues()
             scheduleWidgetUpdate()
         }
 
@@ -348,6 +376,7 @@ class PlaybackService : MediaSessionService() {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
                 .add(SessionCommand(CMD_REWIND, Bundle.EMPTY))
                 .add(SessionCommand(CMD_FORWARD, Bundle.EMPTY))
+                .add(SessionCommand(CMD_CLOSE, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands)
@@ -360,6 +389,7 @@ class PlaybackService : MediaSessionService() {
             when (customCommand.customAction) {
                 CMD_REWIND -> player.seekTo((player.currentPosition - Prefs.skipBackSec.value * 1000L).coerceAtLeast(0))
                 CMD_FORWARD -> seekForward(player)
+                CMD_CLOSE -> closeEverything()
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }

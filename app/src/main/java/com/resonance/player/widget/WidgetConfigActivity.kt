@@ -107,13 +107,16 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
         Preview(cfg, when (cfg.source) {
             WidgetConfig.SOURCE_BOOK -> books.firstOrNull { it.second.id == cfg.sourceId }?.second?.name ?: "Choose a book"
             WidgetConfig.SOURCE_PLAYLIST -> data.playlists.firstOrNull { it.id == cfg.sourceId }?.name ?: "Choose a playlist"
-            else -> "Now playing"
+            WidgetConfig.SOURCE_ANY -> "Now playing"
+            else -> "Your music"
         })
 
         Label("What this widget controls")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(cfg.source == WidgetConfig.SOURCE_NOW, { cfg = cfg.copy(source = WidgetConfig.SOURCE_NOW, sourceId = "") },
-                label = { Text("Whatever is playing") })
+                label = { Text("Music") })
+            FilterChip(cfg.source == WidgetConfig.SOURCE_ANY, { cfg = cfg.copy(source = WidgetConfig.SOURCE_ANY, sourceId = "") },
+                label = { Text("Anything playing") })
             FilterChip(cfg.source == WidgetConfig.SOURCE_BOOK, {
                 cfg = cfg.copy(source = WidgetConfig.SOURCE_BOOK, sourceId = books.firstOrNull()?.second?.id ?: "")
             }, label = { Text("A library item") }, enabled = books.isNotEmpty())
@@ -121,9 +124,16 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
                 cfg = cfg.copy(source = WidgetConfig.SOURCE_PLAYLIST, sourceId = data.playlists.firstOrNull()?.id ?: "")
             }, label = { Text("A playlist") }, enabled = data.playlists.isNotEmpty())
         }
+        Text(
+            when (cfg.source) {
+                WidgetConfig.SOURCE_NOW -> "Your music only. Library books never take over this widget — tap play here to switch back to your music where you left it."
+                WidgetConfig.SOURCE_ANY -> "Shows and controls whatever is playing, including library books."
+                WidgetConfig.SOURCE_BOOK -> "Always this item. Play resumes it exactly where you left off."
+                else -> "Always this playlist."
+            },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (cfg.source == WidgetConfig.SOURCE_BOOK) {
-            Text("Play on this widget resumes the item where you left it.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 books.forEach { (lib, b) ->
                     FilterChip(cfg.sourceId == b.id, { cfg = cfg.copy(sourceId = b.id) }, label = { Text("${b.name} · $lib") })

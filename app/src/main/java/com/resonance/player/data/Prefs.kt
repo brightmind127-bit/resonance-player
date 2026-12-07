@@ -73,12 +73,13 @@ object Prefs {
     val loudness = intPref("loudness", 0) // millibels 0..1500
 
     val sleepFadeOut = boolPref("sleep_fade", true)
+    val notifButtons = strPref("notif_buttons", "back_close") // back_close | back_forward
 
     private val all = listOf(
         themeId, darkMode, amoled, artTint, skipBackSec, skipFwdSec, bookAutoRewindSec, musicSpeed, keepPitch,
         pitch, skipSilence, resumeOnStart, pauseOnZeroVolume, swipeMiniPlayer, doubleTapSeek, haptics,
         showVisualizer, vinylArt, minDurationSec, excludedFolders, songSort, albumGrid, eqEnabled, eqPreset,
-        eqBands, bassBoost, loudness, sleepFadeOut,
+        eqBands, bassBoost, loudness, sleepFadeOut, notifButtons,
     )
 
     fun init(context: Context) {

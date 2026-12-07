@@ -179,6 +179,18 @@ fun SettingsScreen(showBack: Boolean = true) {
         item { ChoiceRow("Skip back", secs, Prefs.skipBackSec, "Used by the ⏪ buttons, notification and widgets") }
         item { ChoiceRow("Skip forward", secs, Prefs.skipFwdSec) }
         item {
+            val nb by Prefs.notifButtons.flow.collectAsState()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Text("Notification & lock-screen buttons", style = MaterialTheme.typography.bodyLarge)
+                Text("The two extra buttons next to previous / play / next", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    FilterChip(nb == "back_close", { Prefs.notifButtons.set("back_close") }, label = { Text("Skip back + Close ✕") })
+                    FilterChip(nb == "back_forward", { Prefs.notifButtons.set("back_forward") }, label = { Text("Skip back + forward") })
+                }
+            }
+        }
+        item {
             ChoiceRow("Library auto-rewind", listOf(0 to "Off", 2 to "2s", 3 to "3s", 5 to "5s", 10 to "10s", 15 to "15s"),
                 Prefs.bookAutoRewindSec, "When you resume a library item after a pause, jump back a little so you don't lose the thread")
         }

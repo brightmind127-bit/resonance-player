@@ -81,9 +81,11 @@ object QueueStore {
         val shuffle: Boolean, val repeat: Int, val source: String?,
     )
 
-    private fun file(ctx: Context) = File(ctx.filesDir, "queue.json")
+    const val MUSIC = "music_queue"
 
-    fun save(ctx: Context, player: Player) {
+    private fun file(ctx: Context, name: String) = File(ctx.filesDir, "$name.json")
+
+    fun save(ctx: Context, player: Player, name: String = "queue") {
         val count = player.mediaItemCount
         // Keep the last real queue on disk so "Stop & close" can still be resumed later.
         if (count == 0) return
@@ -106,11 +108,11 @@ object QueueStore {
             .put("shuffle", player.shuffleModeEnabled)
             .put("repeat", player.repeatMode)
             .put("source", PlaybackExtras.queueSource.value ?: "")
-        runCatching { file(ctx).writeText(o.toString()) }
+        runCatching { file(ctx, name).writeText(o.toString()) }
     }
 
-    fun load(ctx: Context): Saved? = runCatching {
-        val f = file(ctx)
+    fun load(ctx: Context, name: String = "queue"): Saved? = runCatching {
+        val f = file(ctx, name)
         if (!f.exists()) return null
         val o = JSONObject(f.readText())
         val arr = o.getJSONArray("items")
@@ -202,5 +204,34 @@ object AudioEffects {
     fun release() {
         runCatching { eq?.release() }; runCatching { bass?.release() }; runCatching { loud?.release() }
         eq = null; bass = null; loud = null
+    }
+}
+
+/**
+ * The "music" context: the last queue that wasn't a Library book. Widgets set to Music keep
+ * showing it and can switch back to it, so books and music never take over each other's widget.
+ */
+object MusicContext {
+    fun isMusic(player: Player): Boolean =
+        player.mediaItemCount > 0 && MediaIds.parseBook(player.currentMediaItem?.mediaId) == null
+
+    /** Remembers the music queue and exact position (call before replacing it with a book). */
+    fun save(ctx: Context) {
+        val p = PlaybackExtras.player ?: return
+        if (!isMusic(p)) return
+        QueueStore.save(ctx, p, QueueStore.MUSIC)
+        com.resonance.player.widget.WidgetRenderer.saveMusicSnapshot(ctx, p)
+    }
+
+    /** Switches playback back to the saved music queue. Returns false if there is none. */
+    fun restore(ctx: Context, player: Player, play: Boolean = true): Boolean {
+        val saved = QueueStore.load(ctx, QueueStore.MUSIC) ?: return false
+        PlaybackExtras.queueSource.value = saved.source
+        player.shuffleModeEnabled = saved.shuffle
+        player.repeatMode = saved.repeat
+        player.setMediaItems(saved.items, saved.index, saved.positionMs)
+        player.prepare()
+        if (play) player.play()
+        return true
     }
 }

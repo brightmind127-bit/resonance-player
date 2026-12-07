@@ -20,7 +20,10 @@ data class WidgetConfig(
         const val STYLE_CLEAR = 4
         val STYLE_NAMES = listOf("Dark glass", "Light", "Accent colour", "From album art", "Transparent")
 
+        /** Music only: keeps its own song while Library books play elsewhere. */
         const val SOURCE_NOW = "now"
+        /** Mirrors whatever is playing, books included. */
+        const val SOURCE_ANY = "any"
         const val SOURCE_BOOK = "book"
         const val SOURCE_PLAYLIST = "playlist"
 

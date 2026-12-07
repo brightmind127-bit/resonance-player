@@ -8,6 +8,8 @@ import androidx.media3.common.Player
 import com.resonance.player.data.MusicRepository
 import com.resonance.player.data.UserStore
 import com.resonance.player.playback.MediaIds
+import com.resonance.player.playback.MusicContext
+import com.resonance.player.playback.QueueStore
 import com.resonance.player.playback.PlaybackExtras
 import com.resonance.player.playback.PlaybackService
 import com.resonance.player.playback.seekBackward
@@ -44,8 +46,11 @@ object WidgetActions {
         val cmd = intent.getIntExtra(EXTRA_CMD, 0)
         val wid = intent.getIntExtra(EXTRA_WIDGET, -1)
         val cfg = WidgetConfigStore.get(ctx, wid)
+        // Each widget controls only its own content. If something else is playing,
+        // any button first switches to this widget's content (positions are saved).
+        if (!switchToOwnContentIfNeeded(ctx, player, cfg)) return
         when (cmd) {
-            PLAY -> play(ctx, player, cfg)
+            PLAY -> toggleOrStart(ctx, player)
             NEXT -> player.seekToNext()
             PREV -> player.seekToPrevious()
             REW -> seekBackward(player)
@@ -53,56 +58,82 @@ object WidgetActions {
         }
     }
 
-    private fun play(ctx: Context, player: Player, cfg: WidgetConfig) {
-        val currentSource = PlaybackExtras.queueSource.value
+    /** Returns true if the widget's own content is already active and the button should act on it. */
+    private fun switchToOwnContentIfNeeded(ctx: Context, player: Player, cfg: WidgetConfig): Boolean {
+        val playingBook = MediaIds.parseBook(player.currentMediaItem?.mediaId)?.first
         when (cfg.source) {
             WidgetConfig.SOURCE_BOOK -> {
-                val book = UserStore.findBook(cfg.sourceId)
-                val playingBook = MediaIds.parseBook(player.currentMediaItem?.mediaId)?.first
-                if (book != null && book.tracks.isNotEmpty() && playingBook != book.id) {
-                    val restart = book.finished
-                    if (restart) UserStore.resetBook(book.id)
-                    val items = book.tracks.indices.map { MediaIds.bookTrack(book, it) }
-                    PlaybackExtras.queueSource.value = "book:${book.id}"
-                    player.shuffleModeEnabled = false
-                    player.repeatMode = Player.REPEAT_MODE_OFF
-                    player.setMediaItems(
-                        items,
-                        if (restart) 0 else book.trackIndex.coerceIn(0, items.size - 1),
-                        if (restart) 0 else book.positionMs,
-                    )
-                    player.prepare()
-                    player.play()
-                    return
-                }
+                val book = UserStore.findBook(cfg.sourceId) ?: return true
+                if (book.tracks.isEmpty() || playingBook == book.id) return true
+                MusicContext.save(ctx)
+                val restart = book.finished
+                if (restart) UserStore.resetBook(book.id)
+                val items = book.tracks.indices.map { MediaIds.bookTrack(book, it) }
+                PlaybackExtras.queueSource.value = "book:${book.id}"
+                player.shuffleModeEnabled = false
+                player.repeatMode = Player.REPEAT_MODE_OFF
+                player.setMediaItems(
+                    items,
+                    if (restart) 0 else book.trackIndex.coerceIn(0, items.size - 1),
+                    if (restart) 0 else book.positionMs,
+                )
+                player.prepare()
+                player.play()
+                return false
             }
             WidgetConfig.SOURCE_PLAYLIST -> {
-                if (currentSource != "playlist:${cfg.sourceId}") {
-                    withLibrary {
-                        val pl = UserStore.data.value.playlists.firstOrNull { it.id == cfg.sourceId }
-                        val songs = pl?.items?.mapNotNull { MusicRepository.library.value.byKey[it] }.orEmpty()
-                        if (songs.isNotEmpty()) {
-                            PlaybackExtras.queueSource.value = "playlist:${cfg.sourceId}"
-                            player.setMediaItems(songs.map { MediaIds.song(it) }, 0, 0)
-                            player.prepare()
-                            player.play()
-                        } else toggle(player)
+                if (PlaybackExtras.queueSource.value == "playlist:${cfg.sourceId}" && player.mediaItemCount > 0) return true
+                MusicContext.save(ctx)
+                withLibrary {
+                    val pl = UserStore.data.value.playlists.firstOrNull { it.id == cfg.sourceId }
+                    val songs = pl?.items?.mapNotNull { MusicRepository.library.value.byKey[it] }.orEmpty()
+                    if (songs.isNotEmpty()) {
+                        PlaybackExtras.queueSource.value = "playlist:${cfg.sourceId}"
+                        player.setMediaItems(songs.map { MediaIds.song(it) }, 0, 0)
+                        player.prepare()
+                        player.play()
                     }
-                    return
                 }
+                return false
             }
-        }
-        if (player.mediaItemCount == 0) {
-            withLibrary {
-                val songs = MusicRepository.library.value.songs
-                if (songs.isNotEmpty()) {
-                    PlaybackExtras.queueSource.value = null
-                    player.shuffleModeEnabled = true
-                    player.setMediaItems(songs.map { MediaIds.song(it) }, songs.indices.random(), 0)
+            WidgetConfig.SOURCE_NOW -> {
+                // Music widget: never controls a Library book.
+                if (MusicContext.isMusic(player)) return true
+                if (!MusicContext.restore(ctx, player)) playEverything(player)
+                return false
+            }
+            else -> { // SOURCE_ANY
+                if (player.mediaItemCount > 0) return true
+                val saved = QueueStore.load(ctx)
+                if (saved != null) {
+                    PlaybackExtras.queueSource.value = saved.source
+                    player.shuffleModeEnabled = saved.shuffle
+                    player.repeatMode = saved.repeat
+                    player.setMediaItems(saved.items, saved.index, saved.positionMs)
                     player.prepare()
                     player.play()
-                }
+                } else playEverything(player)
+                return false
             }
+        }
+    }
+
+    private fun playEverything(player: Player) {
+        withLibrary {
+            val songs = MusicRepository.library.value.songs
+            if (songs.isNotEmpty()) {
+                PlaybackExtras.queueSource.value = null
+                player.shuffleModeEnabled = true
+                player.setMediaItems(songs.map { MediaIds.song(it) }, songs.indices.random(), 0)
+                player.prepare()
+                player.play()
+            }
+        }
+    }
+
+    private fun toggleOrStart(ctx: Context, player: Player) {
+        if (player.mediaItemCount == 0) {
+            if (!MusicContext.restore(ctx, player)) playEverything(player)
         } else toggle(player)
     }
 
