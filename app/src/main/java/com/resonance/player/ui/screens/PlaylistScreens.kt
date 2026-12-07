@@ -142,7 +142,7 @@ fun PlaylistDetailScreen(id: String) {
     val lib by MusicRepository.library.collectAsState()
     val nav = LocalNav.current
     val playlist = data.playlists.firstOrNull { it.id == id }
-    val (title, songs) = remember(id, data, lib) {
+    val (title, allSongs) = remember(id, data, lib) {
         when (id) {
             SMART_FAVORITES -> "Favourites" to data.favorites.mapNotNull { lib.byKey[it] }.sortedBy { it.title.lowercase() }
             SMART_RECENT_ADDED -> "Recently added" to lib.songs.sortedByDescending { it.dateAdded }.take(100)
@@ -153,6 +153,9 @@ fun PlaylistDetailScreen(id: String) {
         }
     }
     if (!id.startsWith("smart:") && playlist == null) return Missing()
+    val qf = rememberQuickFilter("pl$id")
+    val songs = qf.apply(allSongs)
+    val canReorder = qf.sort.value == QuickSort.DEFAULT && qf.range.value == DateRange.ALL
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var reorder by remember { mutableStateOf(false) }
@@ -178,6 +181,7 @@ fun PlaylistDetailScreen(id: String) {
                 } else CollectionMenu(songs)
             }
         }
+        if (allSongs.isNotEmpty()) item { QuickFilterBar(qf, songs.size, allSongs.size) }
         if (songs.isEmpty()) item {
             EmptyState(Icons.AutoMirrored.Rounded.QueueMusic, "Nothing here yet",
                 if (playlist != null) "Use ⋮ › Add songs, or long-press any song and choose Add to playlist." else "Play some music and it will show up here.")
@@ -186,9 +190,13 @@ fun PlaylistDetailScreen(id: String) {
             Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     SongRow(s, songs, i, source = playlist?.let { "playlist:${it.id}" }, playlistId = playlist?.id,
-                        leading = if (id == SMART_MOST_PLAYED) "${data.playCounts[s.key] ?: 0} plays" else null)
+                        leading = when {
+                            qf.showDates -> addedLabel(s)
+                            id == SMART_MOST_PLAYED -> "${data.playCounts[s.key] ?: 0} plays"
+                            else -> null
+                        })
                 }
-                AnimatedVisibility(reorder && playlist != null, enter = scaleIn(), exit = scaleOut()) {
+                AnimatedVisibility(reorder && canReorder && playlist != null, enter = scaleIn(), exit = scaleOut()) {
                     Row {
                         IconButton(onClick = { playlist?.let { UserStore.movePlaylistItem(it.id, i, i - 1) } }, enabled = i > 0) {
                             Icon(Icons.Rounded.ArrowUpward, "Up")

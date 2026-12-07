@@ -150,13 +150,16 @@ private fun SongsPage() {
     val sortName by Prefs.songSort.flow.collectAsState()
     val scanning by MusicRepository.scanning.collectAsState()
     val sort = runCatching { SongSort.valueOf(sortName) }.getOrDefault(SongSort.TITLE)
-    val songs = remember(lib, sort, data.playCounts) { sortSongs(lib.songs, sort, data.playCounts) }
+    val qf = rememberQuickFilter("songs")
+    val sorted = remember(lib, sort, data.playCounts) { sortSongs(lib.songs, sort, data.playCounts) }
+    val songs = remember(sorted, qf.range.value) { qf.apply(sorted) }
+    val showDates = sort == SongSort.DATE_ADDED || qf.range.value != DateRange.ALL
     var sortMenu by remember { mutableStateOf(false) }
     PullToRefreshBox(isRefreshing = scanning, onRefresh = { MusicRepository.refresh() }) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${songs.size} songs", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(if (songs.size == lib.songs.size) "${songs.size} songs" else "${songs.size} of ${lib.songs.size} songs", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f))
                     Box {
                         Row(Modifier.clip(RoundedCornerShape(8.dp)).bouncy { sortMenu = true }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -171,12 +174,13 @@ private fun SongsPage() {
                     }
                 }
             }
+            item { DateRangeChips(qf) }
             item { PlayShuffleRow(songs) }
             if (lib.loaded && songs.isEmpty()) item {
                 EmptyState(Icons.Rounded.Search, "No songs", "Pull down to rescan, or check Settings › Library filters.")
             }
             itemsIndexed(songs, key = { _, s -> s.key }) { i, s ->
-                SongRow(s, songs, i, Modifier.animateItem())
+                SongRow(s, songs, i, Modifier.animateItem(), leading = if (showDates) addedLabel(s) else null)
             }
         }
     }
@@ -308,13 +312,16 @@ fun CollectionMenu(songs: List<Song>) {
 fun AlbumDetailScreen(id: Long) {
     val lib by MusicRepository.library.collectAsState()
     val album = lib.albums.firstOrNull { it.id == id } ?: return Missing()
+    val qf = rememberQuickFilter("album$id")
+    val songs = qf.apply(album.songs)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
         item {
             CollectionHeader(album.title, album.artist + if (album.year > 0) " · ${album.year}" else "", album.songs.first().key,
-                album.title, album.songs) { CollectionMenu(album.songs) }
+                album.title, songs) { CollectionMenu(songs) }
         }
-        itemsIndexed(album.songs, key = { _, s -> s.key }) { i, s ->
-            SongRow(s, album.songs, i, leading = if (s.track > 0) "${s.track}" else null)
+        item { QuickFilterBar(qf, songs.size, album.songs.size) }
+        itemsIndexed(songs, key = { _, s -> s.key }) { i, s ->
+            SongRow(s, songs, i, leading = if (qf.showDates) addedLabel(s) else if (s.track > 0) "${s.track}" else null)
         }
     }
 }
@@ -325,8 +332,10 @@ fun ArtistDetailScreen(name: String) {
     val nav = LocalNav.current
     val artist = lib.artists.firstOrNull { it.name == name } ?: return Missing()
     val albums = remember(lib, name) { lib.albums.filter { al -> al.songs.any { it.artist == name } } }
+    val qf = rememberQuickFilter("artist$name")
+    val artistSongs = qf.apply(artist.songs)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
-        item { CollectionHeader(artist.name, "${albums.size} albums", artist.songs.first().key, artist.name, artist.songs) { CollectionMenu(artist.songs) } }
+        item { CollectionHeader(artist.name, "${albums.size} albums", artist.songs.first().key, artist.name, artistSongs) { CollectionMenu(artistSongs) } }
         if (albums.size > 1) {
             item {
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp),
@@ -339,7 +348,10 @@ fun ArtistDetailScreen(name: String) {
                 }
             }
         }
-        itemsIndexed(artist.songs, key = { _, s -> s.key }) { i, s -> SongRow(s, artist.songs, i, showAlbum = true) }
+        item { QuickFilterBar(qf, artistSongs.size, artist.songs.size) }
+        itemsIndexed(artistSongs, key = { _, s -> s.key }) { i, s ->
+            SongRow(s, artistSongs, i, showAlbum = !qf.showDates, leading = if (qf.showDates) addedLabel(s) else null)
+        }
     }
 }
 
@@ -347,9 +359,14 @@ fun ArtistDetailScreen(name: String) {
 fun FolderDetailScreen(path: String) {
     val lib by MusicRepository.library.collectAsState()
     val folder = lib.folders.firstOrNull { it.path == path } ?: return Missing()
+    val qf = rememberQuickFilter("folder$path")
+    val songs = qf.apply(folder.songs)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
-        item { CollectionHeader(folder.name, folder.path, folder.songs.first().key, folder.path, folder.songs) { CollectionMenu(folder.songs) } }
-        itemsIndexed(folder.songs, key = { _, s -> s.key }) { i, s -> SongRow(s, folder.songs, i) }
+        item { CollectionHeader(folder.name, folder.path, folder.songs.first().key, folder.path, songs) { CollectionMenu(songs) } }
+        item { QuickFilterBar(qf, songs.size, folder.songs.size) }
+        itemsIndexed(songs, key = { _, s -> s.key }) { i, s ->
+            SongRow(s, songs, i, leading = if (qf.showDates) addedLabel(s) else null)
+        }
     }
 }
 

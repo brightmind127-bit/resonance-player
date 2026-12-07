@@ -1,2 +1,4 @@
-- The mini player, selection bar and bottom tabs no longer cover your lists: every screen (Settings included) now ends right above them, so you can always reach the last item
-- Library chapters now show their cover art (or your custom cover photo)
+- Quick filters by download date: in folders, albums, artists and playlists, sort by Newest first / Oldest first (plus A–Z and Longest)
+- One-tap date range: Today, Last 7 days, Last 30 days, Last year
+- The date each file was added shows under its title while you sort or filter by date
+- The Songs tab also gets the date-range chips
