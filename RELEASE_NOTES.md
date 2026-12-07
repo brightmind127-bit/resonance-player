@@ -1,3 +1,5 @@
-- Fixed: a library widget whose item was removed started copying the music widget. Widgets now never take over each other — if a widget's item, playlist or library is removed it shows "Tap to choose" and opens its setup
-- New widget option "A whole library": follows a library and continues whichever of its items you listened to last, so removing or finishing a book never breaks it
-- Widgets refresh right away when you add, rename or remove library items and playlists
+- Widgets now look different by kind so you can tell them apart at a glance:
+  - Library widgets: double "barrier" frame and a small book badge
+  - Playlist widgets: dashed frame and a playlist badge
+  - Music widgets: clean, no frame
+- (Also includes the fix from the previous update: widgets never take over each other, plus the "A whole library" widget option)

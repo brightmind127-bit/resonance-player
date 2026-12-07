@@ -222,6 +222,26 @@ object WidgetRenderer {
                 }
             } else setViewVisibility(R.id.art, View.GONE)
 
+            // Distinct look per widget kind so they're never confused:
+            // library = double "barrier" frame + book badge, playlist = dashed frame + list badge, music = clean.
+            val kindFrame = when (cfg.source) {
+                WidgetConfig.SOURCE_BOOK, WidgetConfig.SOURCE_LIBRARY -> R.drawable.widget_frame_library
+                WidgetConfig.SOURCE_PLAYLIST -> R.drawable.widget_frame_playlist
+                else -> 0
+            }
+            if (kindFrame != 0) {
+                val frameColor = if (cfg.style == WidgetConfig.STYLE_ACCENT || cfg.style == WidgetConfig.STYLE_ARTWORK) fg else cfg.accent
+                setViewVisibility(R.id.frame, View.VISIBLE)
+                setImageViewResource(R.id.frame, kindFrame)
+                setInt(R.id.frame, "setColorFilter", frameColor)
+                setViewVisibility(R.id.badge, View.VISIBLE)
+                setImageViewResource(R.id.badge, if (kindFrame == R.drawable.widget_frame_playlist) R.drawable.ic_w_playlist else R.drawable.ic_w_book)
+                setInt(R.id.badge, "setColorFilter", frameColor)
+            } else {
+                setViewVisibility(R.id.frame, View.GONE)
+                setViewVisibility(R.id.badge, View.GONE)
+            }
+
             setImageViewResource(R.id.btn_play, if (d.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
             setInt(R.id.play_bg, "setColorFilter", accent)
             setInt(R.id.btn_play, "setColorFilter", onAccent)
