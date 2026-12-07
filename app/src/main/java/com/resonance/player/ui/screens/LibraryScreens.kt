@@ -150,7 +150,7 @@ fun LibrariesTab() {
     val nav = LocalNav.current
     var creating by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = ListBottomPadding) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = com.resonance.player.ui.components.FabListPadding) {
             item {
                 Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
                     Text("Libraries", style = MaterialTheme.typography.headlineMedium)
@@ -171,7 +171,7 @@ fun LibrariesTab() {
         }
         ExtendedFloatingActionButton(
             onClick = { creating = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New library") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 170.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         )
     }
     if (creating) LibraryEditDialog(null, onDismiss = { creating = false }) { name, color, icon ->
@@ -318,7 +318,7 @@ fun LibraryDetailScreen(id: String) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = com.resonance.player.ui.components.FabListPadding) {
             item {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(color.copy(alpha = 0.4f), Color.Transparent))).statusBarsPadding()) {
                     DetailTopBar("") {
@@ -361,7 +361,7 @@ fun LibraryDetailScreen(id: String) {
         }
         ExtendedFloatingActionButton(
             onClick = { addSheet = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Add") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 170.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         )
     }
 
@@ -606,7 +606,7 @@ fun BookDetailScreen(id: String) {
                         if (saved && !playingThis) append(" · stopped at ${formatTime(book.positionMs)}")
                         if (chapterProgress >= 0.999f) append(" · done")
                     },
-                    artUri = null, seed = "${book.id}$i", active = playingThis, playing = playingThis && state.isPlaying,
+                    artUri = t.uri, seed = "${book.id}$i", active = playingThis, playing = playingThis && state.isPlaying,
                     icon = Icons.Rounded.Headphones,
                 ) { PlayerConnection.playBook(ctx, book, i, if (i == book.trackIndex) book.positionMs else 0) }
                 if (chapterProgress in 0.001f..0.999f) {

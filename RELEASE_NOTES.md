@@ -1,4 +1,2 @@
-- Select many songs at once: long-press any song, then tap others to add or remove them
-- Select all / Deselect all, and cancel with ✕ or the back button
-- Do it all in one go from the bottom bar: Play, Shuffle, Play next, Add to queue, Add to playlist, Add to library, Favourite, Share, and Remove (inside a playlist)
-- Works everywhere songs are listed: Songs, albums, artists, folders, playlists and search
+- The mini player, selection bar and bottom tabs no longer cover your lists: every screen (Settings included) now ends right above them, so you can always reach the last item
+- Library chapters now show their cover art (or your custom cover photo)

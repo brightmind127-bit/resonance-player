@@ -77,7 +77,7 @@ fun PlaylistsTab() {
     val nav = LocalNav.current
     var creating by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = ListBottomPadding) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = com.resonance.player.ui.components.FabListPadding) {
             item {
                 Text("Playlists", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, top = 16.dp))
             }
@@ -114,7 +114,7 @@ fun PlaylistsTab() {
         ExtendedFloatingActionButton(
             onClick = { creating = true },
             icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New playlist") },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 170.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         )
     }
     if (creating) NameDialog("New playlist", "", onDismiss = { creating = false }) { name ->

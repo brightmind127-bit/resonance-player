@@ -191,7 +191,7 @@ private fun AlbumsPage() {
     LazyVerticalGrid(
         columns = if (grid) GridCells.Adaptive(150.dp) else GridCells.Fixed(1),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = if (grid) 14.dp else 0.dp, end = if (grid) 14.dp else 0.dp, bottom = 160.dp),
+        contentPadding = PaddingValues(start = if (grid) 14.dp else 0.dp, end = if (grid) 14.dp else 0.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(if (grid) 16.dp else 0.dp),
     ) {

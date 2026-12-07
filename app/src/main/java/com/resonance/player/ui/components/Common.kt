@@ -313,4 +313,7 @@ fun SmoothProgress(progress: Float, modifier: Modifier = Modifier, color: Color 
     }
 }
 
-val ListBottomPadding = PaddingValues(bottom = 160.dp)
+val ListBottomPadding = PaddingValues(bottom = 24.dp)
+
+/** For lists with a floating + button, so the last row can scroll above it. */
+val FabListPadding = PaddingValues(bottom = 96.dp)

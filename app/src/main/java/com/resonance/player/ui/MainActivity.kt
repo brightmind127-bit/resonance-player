@@ -27,6 +27,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -190,6 +191,9 @@ private fun AppRoot(hasPermission: Boolean, onRequestPermission: () -> Unit) {
     LaunchedEffect(state.current == null) { if (state.current == null) nav.playerOpen.value = false }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      // Content and bottom bars are stacked, so the bars never cover the list underneath.
+      Column(Modifier.fillMaxSize()) {
+       Box(Modifier.weight(1f).fillMaxWidth()) {
         AnimatedContent(
             targetState = nav.current,
             transitionSpec = {
@@ -214,10 +218,13 @@ private fun AppRoot(hasPermission: Boolean, onRequestPermission: () -> Unit) {
                 Screen.ThemePicker -> ThemePickerScreen()
             }
         }
+        SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+       }
 
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            val miniVisible = state.current != null && !playerOpen && !selecting
             AnimatedVisibility(
-                state.current != null && !playerOpen && !selecting,
+                miniVisible,
                 enter = slideInVertically(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
@@ -246,9 +253,10 @@ private fun AppRoot(hasPermission: Boolean, onRequestPermission: () -> Unit) {
                     }
                 }
             }
+            // Detail screens with nothing at the bottom still keep clear of the gesture/nav bar.
+            if (!atRoot && !miniVisible && !selecting) Spacer(Modifier.navigationBarsPadding())
         }
-
-        SnackbarHost(ui.snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 150.dp))
+      }
 
         AnimatedVisibility(
             playerOpen && state.current != null,
