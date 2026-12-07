@@ -9,6 +9,7 @@ import com.resonance.player.data.MusicRepository
 import com.resonance.player.data.UserStore
 import com.resonance.player.playback.MediaIds
 import com.resonance.player.playback.MusicContext
+import com.resonance.player.playback.PlaylistContext
 import com.resonance.player.playback.QueueStore
 import com.resonance.player.playback.PlaybackExtras
 import com.resonance.player.playback.PlaybackService
@@ -75,23 +76,20 @@ object WidgetActions {
             }
             WidgetConfig.SOURCE_PLAYLIST -> {
                 if (UserStore.data.value.playlists.none { it.id == cfg.sourceId }) return false
-                if (PlaybackExtras.queueSource.value == "playlist:${cfg.sourceId}" && player.mediaItemCount > 0) return true
+                if (PlaylistContext.activeId() == cfg.sourceId && player.mediaItemCount > 0) return true
                 MusicContext.save(ctx)
+                PlaylistContext.save(ctx)
                 withLibrary {
                     val pl = UserStore.data.value.playlists.firstOrNull { it.id == cfg.sourceId }
                     val songs = pl?.items?.mapNotNull { MusicRepository.library.value.byKey[it] }.orEmpty()
-                    if (songs.isNotEmpty()) {
-                        PlaybackExtras.queueSource.value = "playlist:${cfg.sourceId}"
-                        player.setMediaItems(songs.map { MediaIds.song(it) }, 0, 0)
-                        player.prepare()
-                        player.play()
-                    }
+                    PlaylistContext.play(ctx, player, cfg.sourceId, songs)
                 }
                 return false
             }
             WidgetConfig.SOURCE_NOW -> {
                 // Music widget: never controls a Library book.
                 if (MusicContext.isMusic(player)) return true
+                PlaylistContext.save(ctx)
                 if (!MusicContext.restore(ctx, player)) playEverything(player)
                 return false
             }
@@ -115,6 +113,7 @@ object WidgetActions {
     private fun startBookIfNeeded(ctx: Context, player: Player, book: com.resonance.player.data.Book, playingBook: String?): Boolean {
         if (book.tracks.isEmpty() || playingBook == book.id) return false
         MusicContext.save(ctx)
+        PlaylistContext.save(ctx)
         val restart = book.finished
         if (restart) UserStore.resetBook(book.id)
         val items = book.tracks.indices.map { MediaIds.bookTrack(book, it) }

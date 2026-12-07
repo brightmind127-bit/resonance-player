@@ -229,6 +229,7 @@ class PlaybackService : MediaSessionService() {
     private fun saveQueues() {
         QueueStore.save(this, player)
         MusicContext.save(this)
+        PlaylistContext.save(this)
     }
 
     /** Notification ✕: stop everything and remove the player from the notification panel. */

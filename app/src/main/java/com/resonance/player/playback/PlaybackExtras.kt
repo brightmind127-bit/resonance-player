@@ -212,8 +212,10 @@ object AudioEffects {
  * showing it and can switch back to it, so books and music never take over each other's widget.
  */
 object MusicContext {
+    /** General music: not a Library book and not a playlist (playlists keep their own context). */
     fun isMusic(player: Player): Boolean =
-        player.mediaItemCount > 0 && MediaIds.parseBook(player.currentMediaItem?.mediaId) == null
+        player.mediaItemCount > 0 && MediaIds.parseBook(player.currentMediaItem?.mediaId) == null &&
+            PlaybackExtras.queueSource.value?.startsWith("playlist:") != true
 
     /** Remembers the music queue and exact position (call before replacing it with a book). */
     fun save(ctx: Context) {
@@ -233,5 +235,33 @@ object MusicContext {
         player.prepare()
         if (play) player.play()
         return true
+    }
+}
+
+/** Each playlist remembers its own queue and position, so a playlist widget always resumes it. */
+object PlaylistContext {
+    fun activeId(): String? = PlaybackExtras.queueSource.value?.takeIf { it.startsWith("playlist:") }?.removePrefix("playlist:")
+
+    fun save(ctx: Context) {
+        val p = PlaybackExtras.player ?: return
+        val id = activeId() ?: return
+        if (p.mediaItemCount == 0 || MediaIds.parseBook(p.currentMediaItem?.mediaId) != null) return
+        QueueStore.save(ctx, p, "pl_$id")
+        com.resonance.player.widget.WidgetRenderer.savePlaylistSnapshot(ctx, p, id)
+    }
+
+    /** Plays [id] from where it was left (or from the start), using the playlist's current songs. */
+    fun play(ctx: Context, player: Player, id: String, songs: List<com.resonance.player.data.Song>) {
+        if (songs.isEmpty()) return
+        val items = songs.map { MediaIds.song(it) }
+        val saved = QueueStore.load(ctx, "pl_$id")
+        val savedId = saved?.items?.getOrNull(saved.index)?.mediaId
+        val startIndex = items.indexOfFirst { it.mediaId == savedId }.takeIf { it >= 0 } ?: 0
+        val startPos = if (startIndex > 0 || items.firstOrNull()?.mediaId == savedId) saved?.positionMs ?: 0 else 0
+        PlaybackExtras.queueSource.value = "playlist:$id"
+        if (saved != null) { player.shuffleModeEnabled = saved.shuffle; player.repeatMode = saved.repeat }
+        player.setMediaItems(items, startIndex, startPos)
+        player.prepare()
+        player.play()
     }
 }

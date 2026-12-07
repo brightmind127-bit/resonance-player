@@ -136,6 +136,9 @@ object PlayerConnection {
 
     fun playItems(context: Context, items: List<MediaItem>, startIndex: Int, startPos: Long, shuffle: Boolean?, source: String?) {
         withController(context) { c ->
+            // Remember where the music / playlist context was before switching to something else.
+            MusicContext.save(context)
+            PlaylistContext.save(context)
             PlaybackExtras.queueSource.value = source
             if (shuffle != null) c.shuffleModeEnabled = shuffle
             c.setMediaItems(items, startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)), startPos)

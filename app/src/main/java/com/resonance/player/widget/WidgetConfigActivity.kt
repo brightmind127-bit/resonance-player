@@ -34,6 +34,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -132,28 +136,29 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             when (cfg.source) {
                 WidgetConfig.SOURCE_NOW -> "Your music only. Library books never take over this widget — tap play here to switch back to your music where you left it."
                 WidgetConfig.SOURCE_ANY -> "Shows and controls whatever is playing, including library books."
+                WidgetConfig.SOURCE_PLAYLIST -> "Only this playlist. Play resumes it at the song where you left off, even after playing other things."
                 WidgetConfig.SOURCE_BOOK -> "Always this item. Play resumes it exactly where you left off."
                 WidgetConfig.SOURCE_LIBRARY -> "Follows a library: continues whichever of its items you listened to last. Keeps working when you remove or finish books."
-                else -> "Always this playlist."
+                else -> ""
             },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (cfg.source == WidgetConfig.SOURCE_BOOK) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                books.forEach { (lib, b) ->
-                    FilterChip(cfg.sourceId == b.id, { cfg = cfg.copy(sourceId = b.id) }, label = { Text("${b.name} · $lib") })
-                }
-            }
-        }
-        if (cfg.source == WidgetConfig.SOURCE_LIBRARY) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                data.libraries.forEach { l -> FilterChip(cfg.sourceId == l.id, { cfg = cfg.copy(sourceId = l.id) }, label = { Text(l.name) }) }
-            }
-        }
-        if (cfg.source == WidgetConfig.SOURCE_PLAYLIST) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                data.playlists.forEach { p -> FilterChip(cfg.sourceId == p.id, { cfg = cfg.copy(sourceId = p.id) }, label = { Text(p.name) }) }
-            }
+        when (cfg.source) {
+            WidgetConfig.SOURCE_BOOK -> PickerDropdown(
+                label = "Library item",
+                options = books.map { (lib, b) -> b.id to "${b.name}  ·  $lib" },
+                selectedId = cfg.sourceId,
+            ) { cfg = cfg.copy(sourceId = it) }
+            WidgetConfig.SOURCE_LIBRARY -> PickerDropdown(
+                label = "Library",
+                options = data.libraries.map { it.id to "${it.name}  ·  ${it.books.size} items" },
+                selectedId = cfg.sourceId,
+            ) { cfg = cfg.copy(sourceId = it) }
+            WidgetConfig.SOURCE_PLAYLIST -> PickerDropdown(
+                label = "Playlist",
+                options = data.playlists.map { it.id to "${it.name}  ·  ${it.items.size} songs" },
+                selectedId = cfg.sourceId,
+            ) { cfg = cfg.copy(sourceId = it) }
         }
 
         Label("Style")
@@ -249,6 +254,45 @@ private fun Preview(cfg: WidgetConfig, title: String) {
                 Icon(Icons.Rounded.PlayArrow, null, tint = if (accent.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White)
             }
             Icon(Icons.Rounded.SkipNext, null, tint = fg)
+        }
+    }
+}
+
+
+/** Tap-to-open dropdown for picking one item from a list. */
+@Composable
+private fun PickerDropdown(label: String, options: List<Pair<String, String>>, selectedId: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val current = options.firstOrNull { it.first == selectedId }?.second ?: "Choose…"
+    Box(Modifier.fillMaxWidth()) {
+        androidx.compose.material3.OutlinedCard(
+            onClick = { open = true },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(current, style = MaterialTheme.typography.bodyLarge, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Icon(
+                    androidx.compose.material.icons.Icons.Rounded.ArrowDropDown, null,
+                    modifier = Modifier.graphicsLayer { rotationZ = if (open) 180f else 0f },
+                )
+            }
+        }
+        androidx.compose.material3.DropdownMenu(
+            expanded = open, onDismissRequest = { open = false },
+            modifier = Modifier.heightIn(max = 380.dp),
+        ) {
+            options.forEach { (id, name) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(name, maxLines = 2) },
+                    onClick = { onSelect(id); open = false },
+                    trailingIcon = if (id == selectedId) ({ Icon(androidx.compose.material.icons.Icons.Rounded.Check, null) }) else null,
+                )
+            }
         }
     }
 }

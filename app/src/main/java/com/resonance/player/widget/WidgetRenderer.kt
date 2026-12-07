@@ -114,11 +114,23 @@ object WidgetRenderer {
             .apply()
     }
 
+    fun savePlaylistSnapshot(ctx: Context, player: Player, playlistId: String) {
+        val item = player.currentMediaItem ?: return
+        val dur = player.duration
+        ctx.getSharedPreferences("widget_pl_$playlistId", Context.MODE_PRIVATE).edit()
+            .putString("id", item.mediaId)
+            .putString("title", item.mediaMetadata.title?.toString())
+            .putString("artist", item.mediaMetadata.artist?.toString())
+            .putInt("progress", if (dur != C.TIME_UNSET && dur > 0) (player.currentPosition * 1000 / dur).toInt() else 0)
+            .apply()
+    }
+
     private fun display(cfg: WidgetConfig, now: NowState): Display {
         val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress)
         when (cfg.source) {
             WidgetConfig.SOURCE_NOW -> {
-                val nowIsMusic = now.mediaId != null && MediaIds.parseBook(now.mediaId) == null
+                val nowIsMusic = now.mediaId != null && MediaIds.parseBook(now.mediaId) == null &&
+                    now.source?.startsWith("playlist:") != true
                 if (nowIsMusic) return nowDisplay
                 val empty = Display("Music", "Tap play to shuffle your music", "", null, false, 0)
                 val sp = app?.getSharedPreferences("widget_music", Context.MODE_PRIVATE) ?: return empty
@@ -144,7 +156,16 @@ object WidgetRenderer {
             WidgetConfig.SOURCE_PLAYLIST -> {
                 val pl = UserStore.data.value.playlists.firstOrNull { it.id == cfg.sourceId }
                     ?: return missingDisplay("This playlist was removed")
-                if (now.source == "playlist:${pl.id}") return nowDisplay.copy(extra = pl.name)
+                if (now.source == "playlist:${pl.id}" && now.mediaId != null) return nowDisplay.copy(extra = pl.name)
+                // Not playing right now: show where this playlist was left.
+                val sp = app?.getSharedPreferences("widget_pl_${pl.id}", Context.MODE_PRIVATE)
+                val id = sp?.getString("id", null)
+                if (sp != null && id != null) {
+                    return Display(
+                        sp.getString("title", null) ?: pl.name, sp.getString("artist", null) ?: "",
+                        "${pl.name} · paused", MediaIds.uriOf(id).toString(), false, sp.getInt("progress", 0),
+                    )
+                }
                 val first = pl.items.firstOrNull()
                 return Display(pl.name, "${pl.items.size} songs", "Playlist", first, false, 0)
             }

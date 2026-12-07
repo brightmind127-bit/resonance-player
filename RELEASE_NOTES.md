@@ -1,4 +1,3 @@
-- New dynamic widget styles that follow the cover of what's playing, like the in-app mini player:
-  - Cover colours: a gradient from the cover's main colour, with a play button in its accent colour
-  - Cover photo: a soft, darkened version of the cover fills the background
-- Cover colours is now the default style for new widgets (change it any time: long-press the widget › reconfigure)
+- Playlist widgets are now fully independent: a playlist widget only plays that playlist and resumes it at the song where you left off, even after playing music, books or other playlists
+- Music, each playlist and each library book now keep separate places, so widgets never show or play each other's content
+- Widget setup: pick the library item, library or playlist from a tap-to-open dropdown menu
