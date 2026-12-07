@@ -167,7 +167,7 @@ class PlaybackService : MediaSessionService() {
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(START_CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(START_CHANNEL, "Player", NotificationManager.IMPORTANCE_LOW))
         }
-        val title = player.currentMediaItem?.mediaMetadata?.title ?: "Resonance"
+        val title = player.currentMediaItem?.mediaMetadata?.title ?: "Ripple"
         val n: Notification = NotificationCompat.Builder(this, START_CHANNEL)
             .setSmallIcon(R.drawable.ic_w_note)
             .setContentTitle(title)

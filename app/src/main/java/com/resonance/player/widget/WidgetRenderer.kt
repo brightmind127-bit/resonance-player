@@ -83,7 +83,7 @@ object WidgetRenderer {
         val sp = ctx.getSharedPreferences("widget_snapshot", Context.MODE_PRIVATE)
         val id = sp.getString("id", null)
         return NowState(
-            id, sp.getString("title", null) ?: "Resonance", sp.getString("artist", null) ?: "Tap play to start",
+            id, sp.getString("title", null) ?: "Ripple", sp.getString("artist", null) ?: "Tap play to start",
             id?.let { MediaIds.uriOf(it).toString() }, false, sp.getInt("progress", 0), sp.getString("source", null),
         )
     }

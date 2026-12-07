@@ -222,11 +222,11 @@ fun SettingsScreen(showBack: Boolean = true) {
 
         item { SectionHeader("About") }
         item {
-            LinkRow(Icons.Rounded.Info, "Resonance", "Plays MP3, AAC/M4A/M4B, FLAC, OGG/Vorbis, Opus, WAV, AMR, MIDI*, WebM/MKA and more. (*depends on your phone)") {}
+            LinkRow(Icons.Rounded.Info, "Ripple", "Plays MP3, AAC/M4A/M4B, FLAC, OGG/Vorbis, Opus, WAV, AMR, MIDI*, WebM/MKA and more. (*depends on your phone)") {}
         }
         item {
             LinkRow(Icons.AutoMirrored.Rounded.MenuBook, "Home-screen widgets",
-                "Long-press your home screen › Widgets › Resonance. Add as many as you like; each has its own style, size and source.") {}
+                "Long-press your home screen › Widgets › Ripple. Add as many as you like; each has its own style, size and source.") {}
         }
     }
 }

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Resonance</string>
-    <string name="widget_name">Resonance player</string>
+    <string name="app_name">Ripple</string>
+    <string name="widget_name">Ripple player</string>
     <string name="widget_desc">Resizable player. Add as many as you like, each with its own style and source.</string>
 </resources>

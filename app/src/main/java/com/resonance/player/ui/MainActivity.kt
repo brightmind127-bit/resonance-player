@@ -249,7 +249,7 @@ private fun Tabs(hasPermission: Boolean, onRequestPermission: () -> Unit) {
     val nav = LocalNav.current
     if (!hasPermission) {
         Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
-            EmptyState(Icons.Rounded.LockOpen, "Let Resonance see your music",
+            EmptyState(Icons.Rounded.LockOpen, "Let Ripple see your music",
                 "Allow access to audio files so your songs, albums and audiobooks show up. Nothing leaves your phone.") {
                 Button(onClick = onRequestPermission) { Text("Allow access") }
             }

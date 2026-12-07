@@ -29,17 +29,17 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/Resonance-v1.0.${{ github.run_number }}.apk
+          cp app/build/outputs/apk/release/app-release.apk out/Ripple-v1.0.${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Resonance-apk
+          name: Ripple-apk
           path: out/*.apk
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Resonance v1.0.${{ github.run_number }}
+          name: Ripple v1.0.${{ github.run_number }}
           body: Install the APK below on your Android phone (Android 8.0+). Each new build installs over the previous one and keeps your data.
           files: out/*.apk

@@ -1,9 +1,9 @@
-# Resonance
+# Ripple
 
 A modern Android music & audiobook player (Kotlin, Jetpack Compose, Media3/ExoPlayer).
 
 ## Install
-Open the **Releases** page of this repo on your phone, download the latest `Resonance-v1.0.x.apk` and open it (allow "install unknown apps" for your browser once). Android 8.0+.
+Open the **Releases** page of this repo on your phone, download the latest `Ripple-v1.0.x.apk` and open it (allow "install unknown apps" for your browser once). Android 8.0+.
 
 Every push to `main` builds a new APK automatically (GitHub Actions → *Build APK*). New builds install over old ones and keep your data.
 
