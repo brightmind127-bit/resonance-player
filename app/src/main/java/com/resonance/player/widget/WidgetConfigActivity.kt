@@ -11,6 +11,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -190,6 +200,41 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
         }
         Text("Auto: gold filigree for library widgets, silver for playlists, none for music.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Label("Illustrated frames")
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            WidgetFrames.all.forEach { f ->
+                val sel = cfg.ornament == f.id
+                Column(
+                    Modifier.width(132.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF0B0B12))
+                        .border(
+                            if (sel) 2.dp else 0.8.dp,
+                            if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            RoundedCornerShape(14.dp),
+                        )
+                        .clickable { cfg = cfg.copy(ornament = f.id) }
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Image(
+                        painterResource(f.thumb), f.label,
+                        Modifier.fillMaxWidth().height(56.dp), contentScale = ContentScale.Fit,
+                    )
+                    Text(f.label, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+        }
+        if (WidgetFrames.byId(cfg.ornament) != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Animated glow", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Switch(cfg.frameAnim, { cfg = cfg.copy(frameAnim = it) })
+            }
+            Text("Frames need room: a 4×2 widget or bigger looks best. The content shrinks to fit inside the frame.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (cfg.ornament != WidgetConfig.ORNAMENT_NONE) {
             Label("Decoration visibility ${cfg.ornamentAlpha}%")
             Slider(cfg.ornamentAlpha.toFloat(), { cfg = cfg.copy(ornamentAlpha = it.toInt()) }, valueRange = 10f..100f)
@@ -265,15 +310,31 @@ private fun Preview(cfg: WidgetConfig, title: String) {
     val fg = if (cfg.style == WidgetConfig.STYLE_LIGHT || (cfg.style == WidgetConfig.STYLE_ACCENT && Color(cfg.accent).luminance() > 0.55f))
         Color(0xFF1C1B1F) else Color.White
     val accent = if (cfg.style == WidgetConfig.STYLE_ACCENT) fg else Color(cfg.accent)
-    Box(
+    val frame = WidgetFrames.byId(cfg.ornament)
+    val glow = if (frame != null && cfg.frameAnim) {
+        val t = rememberInfiniteTransition(label = "glow")
+        t.animateFloat(0.72f, 1f, infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "glowA").value
+    } else 1f
+    BoxWithConstraints(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF355C7D), Color(0xFF6C5B7B), Color(0xFFC06C84))))
             .padding(18.dp)
     ) {
+      val k = if (frame != null) maxWidth.value / frame.w else 0f
+      Box(Modifier.fillMaxWidth()) {
+        if (frame != null) Image(
+            painterResource(frame.thumb), null,
+            Modifier.matchParentSize().graphicsLayer { alpha = (cfg.ornamentAlpha / 100f) * glow },
+            contentScale = ContentScale.FillBounds,
+        )
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg)
+            Modifier.fillMaxWidth()
+                .then(if (frame != null) Modifier.padding(
+                    start = (frame.l * k).dp, top = (frame.t * k).dp, end = (frame.r * k).dp, bottom = (frame.b * k).dp,
+                ) else Modifier)
+                .clip(RoundedCornerShape(24.dp)).background(bg)
                 .then(
-                    previewOrnament(cfg)?.let { c ->
+                    previewOrnament(cfg)?.takeIf { frame == null }?.let { c ->
                         Modifier.border(1.5.dp, c.copy(alpha = cfg.ornamentAlpha / 100f), RoundedCornerShape(24.dp))
                             .padding(3.dp)
                             .border(0.8.dp, c.copy(alpha = cfg.ornamentAlpha / 160f), RoundedCornerShape(21.dp))
@@ -298,6 +359,7 @@ private fun Preview(cfg: WidgetConfig, title: String) {
             }
             Icon(Icons.Rounded.SkipNext, null, tint = fg)
         }
+      }
     }
 }
 

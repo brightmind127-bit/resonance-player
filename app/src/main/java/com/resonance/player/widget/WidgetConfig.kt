@@ -11,9 +11,11 @@ data class WidgetConfig(
     val sourceId: String = "",
     val showArt: Boolean = true,
     val layout: String = LAYOUT_AUTO,
-    /** Edge decoration: auto (library = gold, playlist = silver, music = none), none, gold, silver. */
+    /** Edge decoration: auto (library = gold, playlist = silver, music = none), none, gold, silver, or an illustrated frame id (see [WidgetFrames]). */
     val ornament: String = ORNAMENT_AUTO,
     val ornamentAlpha: Int = 85,
+    /** Gentle breathing glow on illustrated frames. */
+    val frameAnim: Boolean = true,
 ) {
     companion object {
         const val STYLE_GLASS = 0
@@ -65,6 +67,7 @@ object WidgetConfigStore {
             layout = p.getString(k + "layout", WidgetConfig.LAYOUT_AUTO) ?: WidgetConfig.LAYOUT_AUTO,
             ornament = p.getString(k + "orn", WidgetConfig.ORNAMENT_AUTO) ?: WidgetConfig.ORNAMENT_AUTO,
             ornamentAlpha = p.getInt(k + "ornA", 85),
+            frameAnim = p.getBoolean(k + "ornAnim", true),
         )
     }
 
@@ -80,6 +83,7 @@ object WidgetConfigStore {
             .putString(k + "layout", c.layout)
             .putString(k + "orn", c.ornament)
             .putInt(k + "ornA", c.ornamentAlpha)
+            .putBoolean(k + "ornAnim", c.frameAnim)
             .apply()
     }
 

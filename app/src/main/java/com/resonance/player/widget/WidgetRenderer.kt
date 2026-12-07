@@ -273,7 +273,15 @@ object WidgetRenderer {
         app = ctx.applicationContext
         val mgr = AppWidgetManager.getInstance(ctx)
         val cfg = WidgetConfigStore.get(ctx, id)
-        val widgetWidthDp = runCatching { mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) }.getOrDefault(0)
+        val opts = runCatching { mgr.getAppWidgetOptions(id) }.getOrNull()
+        val widgetWidthDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+        val widgetHeightDp = opts?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) ?: 0
+        // Illustrated frame (if chosen): the panel sits inside it, so the content gets padded in.
+        val frameArt = WidgetFrames.byId(cfg.ornament)
+        val frameInsets = frameArt?.insets(widgetWidthDp.toFloat(), widgetHeightDp.toFloat()) ?: floatArrayOf(0f, 0f, 0f, 0f)
+        val density = ctx.resources.displayMetrics.density
+        val innerWidthDp = widgetWidthDp - (frameInsets[0] + frameInsets[2]).toInt()
+        val innerHeightDp = widgetHeightDp - (frameInsets[1] + frameInsets[3]).toInt()
         val d = display(cfg, now)
         val art: Bitmap? = if (cfg.showArt && d.artUri != null) Artwork.loadBlocking(ctx, d.artUri, 200) else null
 
@@ -378,7 +386,7 @@ object WidgetRenderer {
                         R.layout.widget_square -> 24
                         else -> 20
                     }
-                    val barDp = (widgetWidthDp - sidePadding).coerceAtLeast(40)
+                    val barDp = (innerWidthDp - sidePadding).coerceAtLeast(40)
                     val x = (d.progress.coerceIn(0, 1000) / 1000f) * (barDp - 16)
                     setViewVisibility(R.id.thumb, View.VISIBLE)
                     setViewLayoutMargin(R.id.thumb, RemoteViews.MARGIN_START, x, android.util.TypedValue.COMPLEX_UNIT_DIP)
@@ -411,7 +419,31 @@ object WidgetRenderer {
                 else -> cfg.ornament
             }
             val corners = listOf(R.id.corner_tl, R.id.corner_tr, R.id.corner_br, R.id.corner_bl)
-            if (ornament == WidgetConfig.ORNAMENT_GOLD || ornament == WidgetConfig.ORNAMENT_SILVER) {
+            if (frameArt != null) {
+                val a = (cfg.ornamentAlpha.coerceIn(5, 100) * 255 / 100)
+                setViewPadding(
+                    R.id.panel,
+                    (frameInsets[0] * density).toInt(), (frameInsets[1] * density).toInt(),
+                    (frameInsets[2] * density).toInt(), (frameInsets[3] * density).toInt(),
+                )
+                setViewVisibility(R.id.deco, View.VISIBLE)
+                setImageViewResource(R.id.deco, frameArt.base)
+                setInt(R.id.deco, "setImageAlpha", a)
+                if (cfg.frameAnim) {
+                    setViewVisibility(R.id.deco_glow, View.VISIBLE)
+                    setImageViewResource(R.id.deco_glow_img, frameArt.glow)
+                    setInt(R.id.deco_glow_img, "setImageAlpha", (a * 0.9f).toInt())
+                } else setViewVisibility(R.id.deco_glow, View.GONE)
+            } else {
+                setViewPadding(R.id.panel, 0, 0, 0, 0)
+                setViewVisibility(R.id.deco, View.GONE)
+                setViewVisibility(R.id.deco_glow, View.GONE)
+            }
+            if (frameArt != null) {
+                setViewVisibility(R.id.frame, View.GONE)
+                corners.forEach { setViewVisibility(it, View.GONE) }
+                setViewVisibility(R.id.badge, View.GONE)
+            } else if (ornament == WidgetConfig.ORNAMENT_GOLD || ornament == WidgetConfig.ORNAMENT_SILVER) {
                 val gold = ornament == WidgetConfig.ORNAMENT_GOLD
                 val lineColor = if (gold) 0xFFD4AF37.toInt() else 0xFFC9CCD1.toInt()
                 val a = (cfg.ornamentAlpha.coerceIn(5, 100) * 255 / 100)
@@ -502,6 +534,15 @@ object WidgetRenderer {
         )
         val views: RemoteViews = when {
             cfg.layout != WidgetConfig.LAYOUT_AUTO -> build(layoutFor[cfg.layout] ?: R.layout.widget_medium)
+            // With a frame, pick the layout that fits the space left inside it.
+            frameArt != null && widgetWidthDp > 0 && widgetHeightDp > 0 -> build(
+                when {
+                    innerHeightDp >= 120 && innerWidthDp >= 220 -> R.layout.widget_large
+                    innerHeightDp >= 120 && innerWidthDp < 180 -> R.layout.widget_square
+                    innerWidthDp >= 170 && innerHeightDp >= 56 -> R.layout.widget_medium
+                    else -> R.layout.widget_small
+                }
+            )
             Build.VERSION.SDK_INT >= 31 -> RemoteViews(
                 mapOf(
                     SizeF(50f, 40f) to build(R.layout.widget_small),
