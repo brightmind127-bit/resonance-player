@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,11 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.School
@@ -275,6 +281,11 @@ fun LibraryDetailScreen(id: String) {
     var menu by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     val color = libColor(lib.colorIndex)
+    val selected = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val selecting = selected.isNotEmpty()
+    var confirmRemove by remember { mutableStateOf(false) }
+    var moveSelected by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = selecting) { selected.clear() }
 
     val filesLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -357,13 +368,75 @@ fun LibraryDetailScreen(id: String) {
                 EmptyState(libIcon(lib.icon), if (lib.books.isEmpty()) "Empty library" else "Nothing in this filter",
                     "Tap Add to put in a folder of chapters, single files, or songs from your music.")
             }
-            items(books, key = { it.id }) { b -> BookCard(b, color, Modifier.animateItem()) }
+            items(books, key = { it.id }) { b ->
+                BookCard(
+                    b, color, Modifier.animateItem(),
+                    selecting = selecting, selected = b.id in selected,
+                    onLongPress = {
+                        if (b.id in selected) selected.remove(b.id) else selected.add(b.id)
+                    },
+                    onToggle = { if (b.id in selected) selected.remove(b.id) else selected.add(b.id) },
+                )
+            }
+            if (selecting) item { Spacer(Modifier.height(170.dp)) }
         }
-        ExtendedFloatingActionButton(
+        if (!selecting) ExtendedFloatingActionButton(
             onClick = { addSheet = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Add") },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp),
         )
+        androidx.compose.animation.AnimatedVisibility(
+            selecting, Modifier.align(Alignment.BottomCenter),
+            enter = androidx.compose.animation.slideInVertically { it }, exit = androidx.compose.animation.slideOutVertically { it },
+        ) {
+            ItemSelectionBar(
+                count = selected.size, total = books.size,
+                onClose = { selected.clear() },
+                onSelectAll = { if (selected.size == books.size) selected.clear() else { selected.clear(); selected.addAll(books.map { it.id }) } },
+                actions = buildList<Triple<ImageVector, String, () -> Unit>> {
+                    add(Triple(Icons.Rounded.Delete, "Remove") { confirmRemove = true })
+                    if (data.libraries.size > 1) add(Triple(Icons.Rounded.DriveFileMove, "Move") { moveSelected = true })
+                    add(Triple(Icons.Rounded.CheckCircle, "Mark done") {
+                        UserStore.updateBooks(selected.toSet()) { it.copy(finished = true) }; ui.toast("Marked as finished"); selected.clear()
+                    })
+                    add(Triple(Icons.Rounded.RadioButtonUnchecked, "Not done") {
+                        UserStore.updateBooks(selected.toSet()) { it.copy(finished = false) }; selected.clear()
+                    })
+                    add(Triple(Icons.Rounded.RestartAlt, "Reset") {
+                        UserStore.updateBooks(selected.toSet()) { it.copy(trackIndex = 0, positionMs = 0, finished = false) }
+                        ui.toast("Positions reset"); selected.clear()
+                    })
+                },
+            )
+        }
     }
+    if (confirmRemove) AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        title = { Text("Remove ${selected.size} item${if (selected.size == 1) "" else "s"}?") },
+        text = { Text("They're removed from this library with their saved positions and bookmarks. The audio files stay on your phone.") },
+        confirmButton = {
+            TextButton(onClick = {
+                val n = selected.size
+                UserStore.deleteBooks(selected.toSet()); selected.clear(); confirmRemove = false
+                ui.toast("Removed $n")
+            }) { Text("Remove") }
+        },
+        dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+    )
+    if (moveSelected) AlertDialog(
+        onDismissRequest = { moveSelected = false },
+        title = { Text("Move ${selected.size} to…") },
+        text = {
+            Column {
+                data.libraries.filter { it.id != lib.id }.forEach { l ->
+                    MediaRow(l.name, "${l.books.size} items", null, seed = l.name, icon = libIcon(l.icon)) {
+                        UserStore.moveBooks(selected.toSet(), l.id); selected.clear(); moveSelected = false
+                        ui.toast("Moved to ${l.name}")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { moveSelected = false }) { Text("Cancel") } },
+    )
 
     if (addSheet) ModalBottomSheet(onDismissRequest = { addSheet = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -422,7 +495,11 @@ private fun FolderChooser(onDismiss: () -> Unit, onPick: (com.resonance.player.d
 }
 
 @Composable
-private fun BookCard(book: Book, color: Color, modifier: Modifier) {
+private fun BookCard(
+    book: Book, color: Color, modifier: Modifier,
+    selecting: Boolean = false, selected: Boolean = false,
+    onLongPress: () -> Unit = {}, onToggle: () -> Unit = {},
+) {
     val ctx = LocalContext.current
     val nav = LocalNav.current
     val state by PlayerConnection.state.collectAsState()
@@ -431,8 +508,16 @@ private fun BookCard(book: Book, color: Color, modifier: Modifier) {
     val theme = LocalAppTheme.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape((theme.corner).dp))
-            .background(if (isCurrent) color.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainer)
-            .bouncy(scaleDown = 0.97f) { nav.push(Screen.BookDetail(book.id)) }
+            .background(
+                when {
+                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                    isCurrent -> color.copy(alpha = 0.18f)
+                    else -> MaterialTheme.colorScheme.surfaceContainer
+                }
+            )
+            .bouncy(scaleDown = 0.97f, onLongClick = onLongPress) {
+                if (selecting) onToggle() else nav.push(Screen.BookDetail(book.id))
+            }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -460,7 +545,13 @@ private fun BookCard(book: Book, color: Color, modifier: Modifier) {
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        Box(
+        if (selecting) {
+            Icon(
+                if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(30.dp),
+            )
+        } else Box(
             Modifier.size(46.dp).clip(CircleShape).background(color).bouncy(scaleDown = 0.85f) {
                 if (isCurrent) PlayerConnection.togglePlay(ctx) else PlayerConnection.playBook(ctx, book)
             },
@@ -494,7 +585,12 @@ fun BookDetailScreen(id: String) {
     var moving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val progress by animateFloatAsState(book.progress, tween(700), label = "bd")
+    val chSel = remember(id) { androidx.compose.runtime.mutableStateListOf<Int>() }
+    val chSelecting = chSel.isNotEmpty()
+    var confirmChRemove by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = chSelecting) { chSel.clear() }
 
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
         item {
             Column(
@@ -607,13 +703,70 @@ fun BookDetailScreen(id: String) {
                         if (chapterProgress >= 0.999f) append(" · done")
                     },
                     artUri = t.uri, seed = "${book.id}$i", active = playingThis, playing = playingThis && state.isPlaying,
+                    selected = i in chSel,
                     icon = Icons.Rounded.Headphones,
-                ) { PlayerConnection.playBook(ctx, book, i, if (i == book.trackIndex) book.positionMs else 0) }
+                    onLongClick = { if (i in chSel) chSel.remove(i) else chSel.add(i) },
+                    trailing = if (chSelecting) ({
+                        Icon(
+                            if (i in chSel) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                            tint = if (i in chSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }) else null,
+                ) {
+                    if (chSelecting) { if (i in chSel) chSel.remove(i) else chSel.add(i) }
+                    else PlayerConnection.playBook(ctx, book, i, if (i == book.trackIndex) book.positionMs else 0)
+                }
                 if (chapterProgress in 0.001f..0.999f) {
                     SmoothProgress(chapterProgress.coerceIn(0f, 1f), Modifier.padding(start = 84.dp, end = 24.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color, color.copy(alpha = 0.15f))
                 }
             }
         }
+        if (chSelecting) item { Spacer(Modifier.height(170.dp)) }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        chSelecting, Modifier.align(Alignment.BottomCenter),
+        enter = androidx.compose.animation.slideInVertically { it }, exit = androidx.compose.animation.slideOutVertically { it },
+    ) {
+        ItemSelectionBar(
+            count = chSel.size, total = book.tracks.size,
+            onClose = { chSel.clear() },
+            onSelectAll = { if (chSel.size == book.tracks.size) chSel.clear() else { chSel.clear(); chSel.addAll(book.tracks.indices) } },
+            actions = listOf(
+                Triple(Icons.Rounded.Delete, "Remove") { confirmChRemove = true },
+                Triple(Icons.Rounded.PlayArrow, "Play first") {
+                    val first = chSel.min(); chSel.clear(); PlayerConnection.playBook(ctx, book, first, 0)
+                },
+            ),
+        )
+    }
+    }
+
+    if (confirmChRemove) {
+        val all = chSel.size >= book.tracks.size
+        AlertDialog(
+            onDismissRequest = { confirmChRemove = false },
+            title = { Text(if (all) "Remove the whole item?" else "Remove ${chSel.size} chapter${if (chSel.size == 1) "" else "s"}?") },
+            text = {
+                Text(
+                    if (all) "All chapters are selected, so \"${book.name}\" will be removed from the library. The audio files stay on your phone."
+                    else "They're removed from this item only. Your position is kept and the audio files stay on your phone."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (all) { UserStore.deleteBook(book.id); nav.pop() } else {
+                        UserStore.removeTracks(book.id, chSel.toSet())
+                        // If this item is playing, reload it so the player matches the new chapter list.
+                        if (isCurrent) UserStore.findBook(book.id)?.let { nb ->
+                            PlayerConnection.playBook(ctx, nb, nb.trackIndex, nb.positionMs)
+                        }
+                    }
+                    chSel.clear(); confirmChRemove = false
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirmChRemove = false }) { Text("Cancel") } },
+        )
     }
 
     if (editing) BookInfoDialog(book.name, book.author, onDismiss = { editing = false }) { n, a ->
@@ -699,4 +852,44 @@ private fun tracksFromTree(ctx: Context, tree: Uri): Pair<String, List<BookTrack
         BookTrack(uri.toString(), meta.title?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.'), meta.durationMs)
     }
     return folderName to tracks
+}
+
+
+/** Bottom bar for selected library items or chapters. */
+@Composable
+fun ItemSelectionBar(
+    count: Int, total: Int, onClose: () -> Unit, onSelectAll: () -> Unit,
+    actions: List<Triple<ImageVector, String, () -> Unit>>,
+) {
+    androidx.compose.material3.Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 12.dp,
+    ) {
+        Column(Modifier.padding(top = 6.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Cancel selection") }
+                Text("$count selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onSelectAll) { Text(if (count == total) "Deselect all" else "Select all ($total)") }
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                actions.forEach { (icon, label, action) ->
+                    Column(
+                        Modifier.clip(RoundedCornerShape(16.dp)).bouncy(onClick = action).padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+                        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+        }
+    }
 }

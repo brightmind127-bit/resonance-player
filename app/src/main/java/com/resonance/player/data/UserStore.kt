@@ -135,6 +135,39 @@ object UserStore {
         })
     }
 
+    // ---------- bulk book operations ----------
+    fun deleteBooks(ids: Set<String>) = mutate { d ->
+        d.copy(libraries = d.libraries.map { lib -> lib.copy(books = lib.books.filter { it.id !in ids }) })
+    }
+
+    fun moveBooks(ids: Set<String>, toLibrary: String) = mutate { d ->
+        val moving = d.libraries.flatMap { it.books }.filter { it.id in ids }
+        d.copy(libraries = d.libraries.map { lib ->
+            val kept = lib.books.filter { it.id !in ids }
+            if (lib.id == toLibrary) lib.copy(books = kept + moving) else lib.copy(books = kept)
+        })
+    }
+
+    fun updateBooks(ids: Set<String>, f: (Book) -> Book) = mutate { d ->
+        d.copy(libraries = d.libraries.map { lib -> lib.copy(books = lib.books.map { if (it.id in ids) f(it) else it }) })
+    }
+
+    /** Removes chapters (by index) from a book, keeping the saved position on the right chapter. */
+    fun removeTracks(bookId: String, indices: Set<Int>) = updateBook(bookId) { b ->
+        val keep = b.tracks.indices.filter { it !in indices }
+        if (keep.isEmpty()) return@updateBook b
+        val newIndexOf = keep.withIndex().associate { (newI, oldI) -> oldI to newI }
+        val (ti, pos) = when {
+            b.trackIndex in newIndexOf -> newIndexOf.getValue(b.trackIndex) to b.positionMs
+            else -> (keep.indexOfFirst { it > b.trackIndex }.takeIf { it >= 0 } ?: (keep.size - 1)) to 0L
+        }
+        b.copy(
+            tracks = keep.map { b.tracks[it] },
+            trackIndex = ti, positionMs = pos,
+            bookmarks = b.bookmarks.mapNotNull { m -> newIndexOf[m.trackIndex]?.let { m.copy(trackIndex = it) } },
+        )
+    }
+
     fun deleteBook(bookId: String) = mutate { d ->
         d.copy(libraries = d.libraries.map { lib -> lib.copy(books = lib.books.filter { it.id != bookId }) })
     }

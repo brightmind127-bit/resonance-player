@@ -1,4 +1,4 @@
-- Quick filters by download date: in folders, albums, artists and playlists, sort by Newest first / Oldest first (plus A–Z and Longest)
-- One-tap date range: Today, Last 7 days, Last 30 days, Last year
-- The date each file was added shows under its title while you sort or filter by date
-- The Songs tab also gets the date-range chips
+- Select many library items: long-press a book, tap others, or Select all
+- Bulk actions for library items: Remove from library, Move to another library, Mark done / not done, Reset position
+- Select chapters inside an item the same way and remove them (your saved position is kept)
+- Removing only takes items out of Ripple — your audio files always stay on your phone
