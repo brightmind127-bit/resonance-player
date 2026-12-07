@@ -900,32 +900,42 @@ fun QueueSheet(onDismiss: () -> Unit) {
                 TextButton(onClick = { PlayerConnection.toggleShuffle() }) { Text(if (state.shuffle) "Unshuffle" else "Shuffle") }
                 TextButton(onClick = { PlayerConnection.clearQueue(); onDismiss() }) { Text("Clear") }
             }
+            // Stable keys (mediaId + occurrence) so an item keeps its identity while being dragged.
+            val keys = remember(state.queue) {
+                val seen = HashMap<String, Int>()
+                state.queue.map { m -> val n = (seen[m.mediaId] ?: 0) + 1; seen[m.mediaId] = n; "${m.mediaId}#$n" }
+            }
+            val reorder = rememberReorderState(listState)
+            reorder.onMove = { from, to ->
+                val a = keys.indexOf(from); val b = keys.indexOf(to)
+                if (a >= 0 && b >= 0) PlayerConnection.move(a, b)
+            }
+            if (!state.shuffle) {
+                Text("Drag ≡ to change the order", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp))
+            }
             LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                itemsIndexed(order, key = { _, idx -> "${state.queue.getOrNull(idx)?.mediaId}#$idx" }) { pos, idx ->
+                itemsIndexed(order, key = { _, idx -> keys.getOrElse(idx) { "x$idx" } }) { pos, idx ->
                     val item = state.queue.getOrNull(idx) ?: return@itemsIndexed
                     val isCurrent = idx == state.currentIndex
-                    MediaRow(
-                        title = item.titleText(), subtitle = item.artistText(), artUri = MediaIds.artUri(item),
-                        seed = item.mediaMetadata.albumTitle?.toString() ?: "",
-                        active = isCurrent, playing = isCurrent && state.isPlaying,
-                        modifier = Modifier.animateItem().graphicsLayer { alpha = if (pos < currentPos) 0.5f else 1f },
-                        trailing = {
-                            Row {
-                                if (!state.shuffle) {
-                                    IconButton(onClick = { if (idx > 0) PlayerConnection.move(idx, idx - 1) }, enabled = idx > 0) {
-                                        Icon(Icons.Rounded.ArrowUpward, "Move up", Modifier.size(18.dp))
+                    val key = keys.getOrElse(idx) { "x$idx" }
+                    val itemMod = if (reorder.draggingKey == key) Modifier.dragged(reorder) else Modifier.animateItem()
+                    Row(itemMod.graphicsLayer { alpha = if (pos < currentPos && reorder.draggingKey != key) 0.5f else 1f },
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (!state.shuffle) DragHandle(reorder, key, Modifier.padding(start = 6.dp))
+                        Box(Modifier.weight(1f)) {
+                            MediaRow(
+                                title = item.titleText(), subtitle = item.artistText(), artUri = MediaIds.artUri(item),
+                                seed = item.mediaMetadata.albumTitle?.toString() ?: "",
+                                active = isCurrent, playing = isCurrent && state.isPlaying,
+                                trailing = {
+                                    if (!isCurrent) IconButton(onClick = { PlayerConnection.removeAt(idx) }) {
+                                        Icon(Icons.Rounded.Close, "Remove", Modifier.size(18.dp))
                                     }
-                                    IconButton(onClick = { if (idx < state.queue.size - 1) PlayerConnection.move(idx, idx + 1) },
-                                        enabled = idx < state.queue.size - 1) {
-                                        Icon(Icons.Rounded.ArrowDownward, "Move down", Modifier.size(18.dp))
-                                    }
-                                }
-                                if (!isCurrent) IconButton(onClick = { PlayerConnection.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Close, "Remove", Modifier.size(18.dp))
-                                }
-                            }
-                        },
-                    ) { PlayerConnection.jumpTo(idx) }
+                                },
+                            ) { PlayerConnection.jumpTo(idx) }
+                        }
+                    }
                 }
             }
         }

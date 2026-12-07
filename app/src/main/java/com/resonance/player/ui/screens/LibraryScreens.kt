@@ -114,6 +114,7 @@ import com.resonance.player.ui.components.MediaRow
 import com.resonance.player.ui.components.PlayingBars
 import com.resonance.player.ui.components.SectionHeader
 import com.resonance.player.ui.components.SmoothProgress
+import com.resonance.player.ui.components.dragged
 import com.resonance.player.ui.components.bouncy
 import com.resonance.player.ui.components.rememberArtColor
 import com.resonance.player.ui.components.rememberPosition
@@ -261,7 +262,7 @@ fun LibraryEditDialog(lib: Library?, onDismiss: () -> Unit, onSave: (String, Int
 // ============================================================================ Library detail
 
 private enum class BookFilter(val label: String) { ALL("All"), IN_PROGRESS("In progress"), NEW("Not started"), DONE("Finished") }
-private enum class BookSort(val label: String) { RECENT("Recently played"), ADDED("Recently added"), NAME("Title"), PROGRESS("Progress") }
+private enum class BookSort(val label: String) { CUSTOM("My order (drag ≡)"), RECENT("Recently played"), ADDED("Recently added"), NAME("Title"), PROGRESS("Progress") }
 
 @Composable
 fun LibraryDetailScreen(id: String) {
@@ -272,7 +273,7 @@ fun LibraryDetailScreen(id: String) {
     val scope = rememberCoroutineScope()
     val lib = data.libraries.firstOrNull { it.id == id } ?: return Missing()
     var filter by remember { mutableStateOf(BookFilter.ALL) }
-    var sort by remember { mutableStateOf(BookSort.RECENT) }
+    var sort by remember { mutableStateOf(BookSort.CUSTOM) }
     var addSheet by remember { mutableStateOf(false) }
     var folderPicker by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
@@ -320,6 +321,7 @@ fun LibraryDetailScreen(id: String) {
             }
         }.let { list ->
             when (sort) {
+                BookSort.CUSTOM -> list
                 BookSort.RECENT -> list.sortedByDescending { maxOf(it.lastPlayed, it.added) }
                 BookSort.ADDED -> list.sortedByDescending { it.added }
                 BookSort.NAME -> list.sortedBy { it.name.lowercase() }
@@ -328,8 +330,13 @@ fun LibraryDetailScreen(id: String) {
         }
     }
 
+    val booksListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val bookReorder = com.resonance.player.ui.components.rememberReorderState(booksListState)
+    val bookHandles = sort == BookSort.CUSTOM && filter == BookFilter.ALL && !selecting
+    bookReorder.onMove = { from, to -> UserStore.moveBookInLibrary(lib.id, from as String, to as String) }
+    bookReorder.canMoveTo = { k -> k is String && lib.books.any { it.id == k } }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = com.resonance.player.ui.components.FabListPadding) {
+        LazyColumn(Modifier.fillMaxSize(), state = booksListState, contentPadding = com.resonance.player.ui.components.FabListPadding) {
             item {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(color.copy(alpha = 0.4f), Color.Transparent))).statusBarsPadding()) {
                     DetailTopBar("") {
@@ -369,14 +376,18 @@ fun LibraryDetailScreen(id: String) {
                     "Tap Add to put in a folder of chapters, single files, or songs from your music.")
             }
             items(books, key = { it.id }) { b ->
+                val bookMod = if (bookReorder.draggingKey == b.id) Modifier.dragged(bookReorder) else Modifier.animateItem()
+                Row(bookMod, verticalAlignment = Alignment.CenterVertically) {
+                if (bookHandles) com.resonance.player.ui.components.DragHandle(bookReorder, b.id, Modifier.padding(start = 4.dp))
                 BookCard(
-                    b, color, Modifier.animateItem(),
+                    b, color, Modifier.weight(1f),
                     selecting = selecting, selected = b.id in selected,
                     onLongPress = {
                         if (b.id in selected) selected.remove(b.id) else selected.add(b.id)
                     },
                     onToggle = { if (b.id in selected) selected.remove(b.id) else selected.add(b.id) },
                 )
+                }
             }
             if (selecting) item { Spacer(Modifier.height(170.dp)) }
         }
@@ -588,10 +599,25 @@ fun BookDetailScreen(id: String) {
     val chSel = remember(id) { androidx.compose.runtime.mutableStateListOf<Int>() }
     val chSelecting = chSel.isNotEmpty()
     var confirmChRemove by remember { mutableStateOf(false) }
+    val chListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val chReorder = com.resonance.player.ui.components.rememberReorderState(chListState)
+    val chKeys = remember(book.tracks) {
+        val seen = HashMap<String, Int>()
+        book.tracks.map { t -> val n = (seen[t.uri] ?: 0) + 1; seen[t.uri] = n; "ch:${t.uri}#$n" }
+    }
+    chReorder.onMove = { from, to ->
+        val a = chKeys.indexOf(from); val b = chKeys.indexOf(to)
+        if (a >= 0 && b >= 0) UserStore.moveTrack(book.id, a, b)
+    }
+    chReorder.canMoveTo = { k -> k is String && k.startsWith("ch:") }
+    chReorder.onDragEnd = {
+        // If this item is playing, reload it so the player follows the new chapter order.
+        if (isCurrent) UserStore.findBook(book.id)?.let { nb -> PlayerConnection.playBook(ctx, nb, nb.trackIndex, PlayerConnection.position()) }
+    }
     androidx.activity.compose.BackHandler(enabled = chSelecting) { chSel.clear() }
 
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+    LazyColumn(Modifier.fillMaxSize(), state = chListState, contentPadding = ListBottomPadding) {
         item {
             Column(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.5f), Color.Transparent))).statusBarsPadding(),
@@ -685,7 +711,7 @@ fun BookDetailScreen(id: String) {
         }
 
         item { SectionHeader(if (book.tracks.size > 1) "Chapters · ${book.tracks.size}" else "File") }
-        itemsIndexed(book.tracks, key = { i, t -> "t$i" + t.uri }) { i, t ->
+        itemsIndexed(book.tracks, key = { i, _ -> chKeys.getOrElse(i) { "ch:x$i" } }) { i, t ->
             val playingThis = isCurrent && current?.second == i
             val saved = i == book.trackIndex && book.started && !book.finished
             val chapterProgress = when {
@@ -694,7 +720,11 @@ fun BookDetailScreen(id: String) {
                 i == book.trackIndex && t.durationMs > 0 -> book.positionMs.toFloat() / t.durationMs
                 else -> 0f
             }
-            Column {
+            val chKey = chKeys.getOrElse(i) { "ch:x$i" }
+            val chMod = if (chReorder.draggingKey == chKey) Modifier.dragged(chReorder) else Modifier.animateItem()
+            Row(chMod, verticalAlignment = Alignment.CenterVertically) {
+            if (!chSelecting && book.tracks.size > 1) com.resonance.player.ui.components.DragHandle(chReorder, chKey, Modifier.padding(start = 4.dp))
+            Column(Modifier.weight(1f)) {
                 MediaRow(
                     title = t.title.ifBlank { "Chapter ${i + 1}" },
                     subtitle = buildString {
@@ -720,6 +750,7 @@ fun BookDetailScreen(id: String) {
                 if (chapterProgress in 0.001f..0.999f) {
                     SmoothProgress(chapterProgress.coerceIn(0f, 1f), Modifier.padding(start = 84.dp, end = 24.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color, color.copy(alpha = 0.15f))
                 }
+            }
             }
         }
         if (chSelecting) item { Spacer(Modifier.height(170.dp)) }

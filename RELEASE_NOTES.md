@@ -1,2 +1,6 @@
-- Library widgets now show the cover of the exact chapter or file that's playing (or where you stopped), instead of a generic library picture
-- Library widgets show the current chapter name while playing
+- Drag ≡ to change the order:
+  - in the playing queue (Up next)
+  - in your playlists (when no sort or date filter is on)
+  - for items inside a library ("My order", now the default sort)
+  - for chapters inside a library item
+- The list scrolls by itself when you drag near the top or bottom edge

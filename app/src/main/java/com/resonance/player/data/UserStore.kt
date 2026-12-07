@@ -135,6 +135,29 @@ object UserStore {
         })
     }
 
+    /** Reorders a book inside its library (custom order). */
+    fun moveBookInLibrary(libraryId: String, fromId: String, toId: String) = mutate { d ->
+        d.copy(libraries = d.libraries.map { lib ->
+            if (lib.id != libraryId) lib else {
+                val list = lib.books.toMutableList()
+                val a = list.indexOfFirst { it.id == fromId }; val b = list.indexOfFirst { it.id == toId }
+                if (a < 0 || b < 0) lib else lib.copy(books = list.apply { add(b, removeAt(a)) })
+            }
+        })
+    }
+
+    /** Moves a chapter, keeping the saved position and bookmarks on the same files. */
+    fun moveTrack(bookId: String, from: Int, to: Int) = updateBook(bookId) { b ->
+        if (from !in b.tracks.indices || to !in b.tracks.indices) return@updateBook b
+        val order = b.tracks.indices.toMutableList().apply { add(to, removeAt(from)) } // order[newIndex] = oldIndex
+        val newIndexOf = order.withIndex().associate { (n, o) -> o to n }
+        b.copy(
+            tracks = order.map { b.tracks[it] },
+            trackIndex = newIndexOf[b.trackIndex] ?: b.trackIndex,
+            bookmarks = b.bookmarks.map { m -> m.copy(trackIndex = newIndexOf[m.trackIndex] ?: m.trackIndex) },
+        )
+    }
+
     // ---------- bulk book operations ----------
     fun deleteBooks(ids: Set<String>) = mutate { d ->
         d.copy(libraries = d.libraries.map { lib -> lib.copy(books = lib.books.filter { it.id !in ids }) })

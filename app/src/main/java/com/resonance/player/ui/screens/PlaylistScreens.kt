@@ -63,6 +63,7 @@ import com.resonance.player.ui.SMART_RECENT_ADDED
 import com.resonance.player.ui.SMART_RECENT_PLAYED
 import com.resonance.player.ui.Screen
 import com.resonance.player.ui.components.DetailTopBar
+import com.resonance.player.ui.components.dragged
 import com.resonance.player.ui.components.EmptyState
 import com.resonance.player.ui.components.ListBottomPadding
 import com.resonance.player.ui.components.LocalUi
@@ -158,8 +159,17 @@ fun PlaylistDetailScreen(id: String) {
     val canReorder = qf.sort.value == QuickSort.DEFAULT && qf.range.value == DateRange.ALL
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var reorder by remember { mutableStateOf(false) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = ListBottomPadding) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val reorder = com.resonance.player.ui.components.rememberReorderState(listState)
+    val ui = LocalUi.current
+    val showHandles = playlist != null && canReorder && ui.selected.isEmpty()
+    reorder.onMove = { from, to ->
+        val items = UserStore.data.value.playlists.firstOrNull { it.id == id }?.items.orEmpty()
+        val a = items.indexOf(from); val b = items.indexOf(to)
+        if (a >= 0 && b >= 0) UserStore.movePlaylistItem(id, a, b)
+    }
+    reorder.canMoveTo = { k -> k is String && k in (playlist?.items ?: emptyList()) }
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListBottomPadding) {
         item {
             CollectionHeader(
                 title, if (playlist != null) "Playlist" else "Smart playlist", songs.firstOrNull()?.key, title, songs,
@@ -173,7 +183,6 @@ fun PlaylistDetailScreen(id: String) {
                             DropdownMenuItem({ Text("Add songs") }, onClick = {
                                 open = false; nav.push(Screen.SongPicker(PickPurpose.AddToPlaylist(playlist.id)))
                             })
-                            DropdownMenuItem({ Text(if (reorder) "Done reordering" else "Reorder") }, onClick = { reorder = !reorder; open = false })
                             DropdownMenuItem({ Text("Rename") }, onClick = { renaming = true; open = false })
                             DropdownMenuItem({ Text("Delete playlist") }, onClick = { confirmDelete = true; open = false })
                         }
@@ -187,7 +196,9 @@ fun PlaylistDetailScreen(id: String) {
                 if (playlist != null) "Use ⋮ › Add songs, or long-press any song and choose Add to playlist." else "Play some music and it will show up here.")
         }
         itemsIndexed(songs, key = { _, s -> s.key }) { i, s ->
-            Row(Modifier.animateItem(), verticalAlignment = Alignment.CenterVertically) {
+            val itemMod = if (reorder.draggingKey == s.key) Modifier.dragged(reorder) else Modifier.animateItem()
+            Row(itemMod, verticalAlignment = Alignment.CenterVertically) {
+                if (showHandles) com.resonance.player.ui.components.DragHandle(reorder, s.key, Modifier.padding(start = 4.dp))
                 Box(Modifier.weight(1f)) {
                     SongRow(s, songs, i, source = playlist?.let { "playlist:${it.id}" }, playlistId = playlist?.id,
                         leading = when {
@@ -195,16 +206,6 @@ fun PlaylistDetailScreen(id: String) {
                             id == SMART_MOST_PLAYED -> "${data.playCounts[s.key] ?: 0} plays"
                             else -> null
                         })
-                }
-                AnimatedVisibility(reorder && canReorder && playlist != null, enter = scaleIn(), exit = scaleOut()) {
-                    Row {
-                        IconButton(onClick = { playlist?.let { UserStore.movePlaylistItem(it.id, i, i - 1) } }, enabled = i > 0) {
-                            Icon(Icons.Rounded.ArrowUpward, "Up")
-                        }
-                        IconButton(onClick = { playlist?.let { UserStore.movePlaylistItem(it.id, i, i + 1) } }, enabled = i < songs.size - 1) {
-                            Icon(Icons.Rounded.ArrowDownward, "Down")
-                        }
-                    }
                 }
             }
         }
