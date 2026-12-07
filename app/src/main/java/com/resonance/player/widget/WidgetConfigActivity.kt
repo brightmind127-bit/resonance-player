@@ -1,0 +1,219 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
+package com.resonance.player.widget
+
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import com.resonance.player.data.Prefs
+import com.resonance.player.data.UserStore
+import com.resonance.player.ui.theme.ResonanceTheme
+
+/** Shown when a widget is added (or reconfigured). Each widget gets its own settings. */
+class WidgetConfigActivity : ComponentActivity() {
+    private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        widgetId = intent?.extras?.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        setResult(Activity.RESULT_CANCELED, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            finish(); return
+        }
+        val initial = WidgetConfigStore.get(this, widgetId)
+        setContent {
+            val themeId by Prefs.themeId.flow.collectAsState()
+            val darkMode by Prefs.darkMode.flow.collectAsState()
+            val amoled by Prefs.amoled.flow.collectAsState()
+            ResonanceTheme(themeId, darkMode, amoled) {
+                ConfigScreen(initial) { cfg ->
+                    WidgetConfigStore.put(this, widgetId, cfg)
+                    WidgetRenderer.update(this, widgetId)
+                    setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+                    finish()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) {
+    var cfg by remember { mutableStateOf(initial) }
+    val data by UserStore.data.collectAsState()
+    val books = data.libraries.flatMap { l -> l.books.map { l.name to it } }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text("Widget setup", style = MaterialTheme.typography.headlineMedium)
+        Text("Every widget is independent — give each one its own look, size and what it plays. Resize it on your home screen any time.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        Preview(cfg, when (cfg.source) {
+            WidgetConfig.SOURCE_BOOK -> books.firstOrNull { it.second.id == cfg.sourceId }?.second?.name ?: "Choose a book"
+            WidgetConfig.SOURCE_PLAYLIST -> data.playlists.firstOrNull { it.id == cfg.sourceId }?.name ?: "Choose a playlist"
+            else -> "Now playing"
+        })
+
+        Label("What this widget controls")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(cfg.source == WidgetConfig.SOURCE_NOW, { cfg = cfg.copy(source = WidgetConfig.SOURCE_NOW, sourceId = "") },
+                label = { Text("Whatever is playing") })
+            FilterChip(cfg.source == WidgetConfig.SOURCE_BOOK, {
+                cfg = cfg.copy(source = WidgetConfig.SOURCE_BOOK, sourceId = books.firstOrNull()?.second?.id ?: "")
+            }, label = { Text("A library item") }, enabled = books.isNotEmpty())
+            FilterChip(cfg.source == WidgetConfig.SOURCE_PLAYLIST, {
+                cfg = cfg.copy(source = WidgetConfig.SOURCE_PLAYLIST, sourceId = data.playlists.firstOrNull()?.id ?: "")
+            }, label = { Text("A playlist") }, enabled = data.playlists.isNotEmpty())
+        }
+        if (cfg.source == WidgetConfig.SOURCE_BOOK) {
+            Text("Play on this widget resumes the item where you left it.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                books.forEach { (lib, b) ->
+                    FilterChip(cfg.sourceId == b.id, { cfg = cfg.copy(sourceId = b.id) }, label = { Text("${b.name} · $lib") })
+                }
+            }
+        }
+        if (cfg.source == WidgetConfig.SOURCE_PLAYLIST) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                data.playlists.forEach { p -> FilterChip(cfg.sourceId == p.id, { cfg = cfg.copy(sourceId = p.id) }, label = { Text(p.name) }) }
+            }
+        }
+
+        Label("Style")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WidgetConfig.STYLE_NAMES.forEachIndexed { i, n -> FilterChip(cfg.style == i, { cfg = cfg.copy(style = i) }, label = { Text(n) }) }
+        }
+        if (cfg.style != WidgetConfig.STYLE_CLEAR) {
+            Label("Background opacity ${cfg.opacity}%")
+            Slider(cfg.opacity.toFloat(), { cfg = cfg.copy(opacity = it.toInt()) }, valueRange = 10f..100f)
+        }
+        Label("Accent colour")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            WidgetConfig.ACCENTS.forEach { a ->
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).background(Color(a))
+                        .border(3.dp, if (cfg.accent == a) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                        .clickableNoRipple { cfg = cfg.copy(accent = a) }
+                )
+            }
+        }
+        Label("Layout")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WidgetConfig.LAYOUTS.forEachIndexed { i, l ->
+                FilterChip(cfg.layout == l, { cfg = cfg.copy(layout = l) }, label = { Text(WidgetConfig.LAYOUT_NAMES[i]) })
+            }
+        }
+        Text("\"Auto\" switches between compact, wide, square and large as you resize the widget.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Show cover art", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(cfg.showArt, { cfg = cfg.copy(showArt = it) })
+        }
+        Button(onClick = { onSave(cfg) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Add widget") }
+    }
+}
+
+@Composable
+private fun Label(text: String) = Text(text, style = MaterialTheme.typography.titleSmall)
+
+private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
+    this.clip(CircleShape).clickable(onClick = onClick)
+
+@Composable
+private fun Preview(cfg: WidgetConfig, title: String) {
+    val bgTarget = when (cfg.style) {
+        WidgetConfig.STYLE_LIGHT -> Color.White
+        WidgetConfig.STYLE_ACCENT -> Color(cfg.accent)
+        WidgetConfig.STYLE_ARTWORK -> Color(0xFF3A2B5C)
+        WidgetConfig.STYLE_CLEAR -> Color.Transparent
+        else -> Color.Black
+    }
+    val alpha = if (cfg.style == WidgetConfig.STYLE_CLEAR) 0f else cfg.opacity / 100f
+    val bg by animateColorAsState(bgTarget.copy(alpha = alpha), label = "wbg")
+    val fg = if (cfg.style == WidgetConfig.STYLE_LIGHT || (cfg.style == WidgetConfig.STYLE_ACCENT && Color(cfg.accent).luminance() > 0.55f))
+        Color(0xFF1C1B1F) else Color.White
+    val accent = if (cfg.style == WidgetConfig.STYLE_ACCENT) fg else Color(cfg.accent)
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF355C7D), Color(0xFF6C5B7B), Color(0xFFC06C84))))
+            .padding(18.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(bg).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (cfg.showArt) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.MusicNote, null, tint = fg)
+                }
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, color = fg, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Text("Artist · preview", color = fg.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.Rounded.SkipPrevious, null, tint = fg)
+            Box(Modifier.padding(horizontal = 8.dp).size(44.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = if (accent.luminance() > 0.55f) Color(0xFF1C1B1F) else Color.White)
+            }
+            Icon(Icons.Rounded.SkipNext, null, tint = fg)
+        }
+    }
+}

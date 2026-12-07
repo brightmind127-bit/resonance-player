@@ -1,0 +1,234 @@
+package com.resonance.player.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.SizeF
+import android.view.View
+import android.widget.RemoteViews
+import androidx.core.graphics.ColorUtils
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.palette.graphics.Palette
+import com.resonance.player.R
+import com.resonance.player.data.MusicRepository
+import com.resonance.player.data.UserStore
+import com.resonance.player.playback.MediaIds
+import com.resonance.player.playback.PlaybackExtras
+import com.resonance.player.ui.MainActivity
+import com.resonance.player.util.Artwork
+import com.resonance.player.util.formatDurationWords
+import java.util.concurrent.Executors
+
+/** What a widget should show. */
+private data class Display(
+    val title: String,
+    val subtitle: String,
+    val extra: String,
+    val artUri: String?,
+    val playing: Boolean,
+    val progress: Int, // 0..1000
+)
+
+private data class NowState(
+    val mediaId: String?, val title: String, val artist: String, val artUri: String?,
+    val playing: Boolean, val progress: Int, val source: String?,
+)
+
+object WidgetRenderer {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    fun ids(ctx: Context): IntArray =
+        AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, MusicWidgetProvider::class.java))
+
+    /** Safe to call from anywhere; reads the player on the main thread, renders in the background. */
+    fun updateAll(ctx: Context) {
+        val app = ctx.applicationContext
+        main.post {
+            val ids = ids(app)
+            if (ids.isEmpty()) return@post
+            val now = readNow(app)
+            executor.execute { ids.forEach { runCatching { render(app, it, now) } } }
+        }
+    }
+
+    fun update(ctx: Context, id: Int) {
+        val app = ctx.applicationContext
+        main.post {
+            val now = readNow(app)
+            executor.execute { runCatching { render(app, id, now) } }
+        }
+    }
+
+    private fun readNow(ctx: Context): NowState {
+        val p: Player? = PlaybackExtras.player
+        val item = p?.currentMediaItem
+        if (p != null && item != null) {
+            val dur = p.duration
+            val prog = if (dur != C.TIME_UNSET && dur > 0) (p.currentPosition * 1000 / dur).toInt() else 0
+            return NowState(
+                item.mediaId, item.mediaMetadata.title?.toString() ?: "Unknown",
+                item.mediaMetadata.artist?.toString() ?: "", MediaIds.artUri(item), p.isPlaying, prog,
+                PlaybackExtras.queueSource.value,
+            )
+        }
+        val sp = ctx.getSharedPreferences("widget_snapshot", Context.MODE_PRIVATE)
+        val id = sp.getString("id", null)
+        return NowState(
+            id, sp.getString("title", null) ?: "Resonance", sp.getString("artist", null) ?: "Tap play to start",
+            id?.let { MediaIds.uriOf(it).toString() }, false, sp.getInt("progress", 0), sp.getString("source", null),
+        )
+    }
+
+    fun saveSnapshot(ctx: Context, player: Player) {
+        val item = player.currentMediaItem ?: return
+        val dur = player.duration
+        ctx.getSharedPreferences("widget_snapshot", Context.MODE_PRIVATE).edit()
+            .putString("id", item.mediaId)
+            .putString("title", item.mediaMetadata.title?.toString())
+            .putString("artist", item.mediaMetadata.artist?.toString())
+            .putInt("progress", if (dur != C.TIME_UNSET && dur > 0) (player.currentPosition * 1000 / dur).toInt() else 0)
+            .putString("source", PlaybackExtras.queueSource.value)
+            .apply()
+    }
+
+    private fun display(cfg: WidgetConfig, now: NowState): Display {
+        val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress)
+        when (cfg.source) {
+            WidgetConfig.SOURCE_BOOK -> {
+                val book = UserStore.findBook(cfg.sourceId) ?: return nowDisplay.copy(extra = "Book was removed")
+                val playingThis = MediaIds.parseBook(now.mediaId)?.first == book.id
+                val pct = (book.progress * 100).toInt()
+                val extra = if (book.finished) "Finished" else "$pct% · ${formatDurationWords(book.remainingMs)} left"
+                val chapter = book.tracks.getOrNull(book.trackIndex)?.title ?: ""
+                return Display(
+                    title = book.name,
+                    subtitle = if (book.tracks.size > 1) chapter else book.author.ifBlank { "Library" },
+                    extra = extra,
+                    artUri = book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
+                    playing = playingThis && now.playing,
+                    progress = if (playingThis) now.progress else (book.progress * 1000).toInt(),
+                )
+            }
+            WidgetConfig.SOURCE_PLAYLIST -> {
+                val pl = UserStore.data.value.playlists.firstOrNull { it.id == cfg.sourceId }
+                    ?: return nowDisplay.copy(extra = "Playlist was removed")
+                if (now.source == "playlist:${pl.id}") return nowDisplay.copy(extra = pl.name)
+                val first = pl.items.firstOrNull()
+                return Display(pl.name, "${pl.items.size} songs", "Playlist", first, false, 0)
+            }
+        }
+        return nowDisplay
+    }
+
+    private fun render(ctx: Context, id: Int, now: NowState) {
+        val mgr = AppWidgetManager.getInstance(ctx)
+        val cfg = WidgetConfigStore.get(ctx, id)
+        val d = display(cfg, now)
+        val art: Bitmap? = if (cfg.showArt && d.artUri != null) Artwork.loadBlocking(ctx, d.artUri, 200) else null
+
+        // Colours
+        var bg = Color.BLACK
+        var fg = Color.WHITE
+        var alpha = (cfg.opacity * 255 / 100)
+        when (cfg.style) {
+            WidgetConfig.STYLE_LIGHT -> { bg = Color.WHITE; fg = 0xFF1C1B1F.toInt() }
+            WidgetConfig.STYLE_ACCENT -> { bg = cfg.accent; fg = contrast(cfg.accent) }
+            WidgetConfig.STYLE_ARTWORK -> {
+                val sw = art?.let { runCatching { Palette.from(it).generate() }.getOrNull() }
+                bg = sw?.darkVibrantSwatch?.rgb ?: sw?.dominantSwatch?.rgb ?: cfg.accent
+                fg = contrast(bg)
+            }
+            WidgetConfig.STYLE_CLEAR -> { alpha = 0 }
+        }
+        val accent = if (cfg.style == WidgetConfig.STYLE_ACCENT) fg else cfg.accent
+        val onAccent = if (cfg.style == WidgetConfig.STYLE_ACCENT) cfg.accent else contrast(cfg.accent)
+
+        fun build(layout: Int): RemoteViews = RemoteViews(ctx.packageName, layout).apply {
+            setInt(R.id.bg, "setColorFilter", bg)
+            setInt(R.id.bg, "setImageAlpha", alpha)
+            setTextViewText(R.id.title, d.title)
+            setTextViewText(R.id.subtitle, d.subtitle)
+            setTextColor(R.id.title, fg)
+            setTextColor(R.id.subtitle, fg)
+            if (layout == R.layout.widget_large) {
+                setTextViewText(R.id.extra, d.extra)
+                setTextColor(R.id.extra, fg)
+                setProgressBar(R.id.progress, 1000, d.progress, false)
+            }
+            if (cfg.showArt) {
+                setViewVisibility(R.id.art, View.VISIBLE)
+                if (art != null) {
+                    setImageViewBitmap(R.id.art, art)
+                    setInt(R.id.art, "setColorFilter", Color.TRANSPARENT)
+                } else {
+                    setImageViewResource(R.id.art, if (cfg.source == WidgetConfig.SOURCE_BOOK) R.drawable.ic_w_book else R.drawable.ic_w_note)
+                    setInt(R.id.art, "setColorFilter", fg)
+                }
+            } else setViewVisibility(R.id.art, View.GONE)
+
+            setImageViewResource(R.id.btn_play, if (d.playing) R.drawable.ic_w_pause else R.drawable.ic_w_play)
+            setInt(R.id.play_bg, "setColorFilter", accent)
+            setInt(R.id.btn_play, "setColorFilter", onAccent)
+            listOf(R.id.btn_prev, R.id.btn_next, R.id.btn_rew, R.id.btn_fwd).forEach { setInt(it, "setColorFilter", fg) }
+
+            setOnClickPendingIntent(R.id.btn_play, WidgetActions.pending(ctx, id, WidgetActions.PLAY))
+            setOnClickPendingIntent(R.id.btn_next, WidgetActions.pending(ctx, id, WidgetActions.NEXT))
+            setOnClickPendingIntent(R.id.btn_prev, WidgetActions.pending(ctx, id, WidgetActions.PREV))
+            setOnClickPendingIntent(R.id.btn_rew, WidgetActions.pending(ctx, id, WidgetActions.REW))
+            setOnClickPendingIntent(R.id.btn_fwd, WidgetActions.pending(ctx, id, WidgetActions.FWD))
+            val open = PendingIntent.getActivity(
+                ctx, 900_000 + id, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            setOnClickPendingIntent(R.id.art, open)
+            setOnClickPendingIntent(R.id.title, open)
+            setOnClickPendingIntent(R.id.subtitle, open)
+        }
+
+        val layoutFor = mapOf(
+            "small" to R.layout.widget_small, "medium" to R.layout.widget_medium,
+            "square" to R.layout.widget_square, "large" to R.layout.widget_large,
+        )
+        val views: RemoteViews = when {
+            cfg.layout != WidgetConfig.LAYOUT_AUTO -> build(layoutFor[cfg.layout] ?: R.layout.widget_medium)
+            Build.VERSION.SDK_INT >= 31 -> RemoteViews(
+                mapOf(
+                    SizeF(50f, 40f) to build(R.layout.widget_small),
+                    SizeF(180f, 40f) to build(R.layout.widget_medium),
+                    SizeF(100f, 130f) to build(R.layout.widget_square),
+                    SizeF(230f, 130f) to build(R.layout.widget_large),
+                )
+            )
+            else -> {
+                val o = mgr.getAppWidgetOptions(id)
+                val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 60)
+                build(
+                    when {
+                        h >= 130 && w >= 230 -> R.layout.widget_large
+                        h >= 130 -> R.layout.widget_square
+                        w >= 180 -> R.layout.widget_medium
+                        else -> R.layout.widget_small
+                    }
+                )
+            }
+        }
+        mgr.updateAppWidget(id, views)
+    }
+
+    private fun contrast(color: Int): Int =
+        if (ColorUtils.calculateLuminance(color) > 0.55) 0xFF1C1B1F.toInt() else Color.WHITE
+
+    /** For the config screen preview / choosing a book. */
+    fun libraryReady() = MusicRepository.library.value.loaded
+}

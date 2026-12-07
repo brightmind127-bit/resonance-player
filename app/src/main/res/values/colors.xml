@@ -1,0 +1,6 @@
+<resources>
+    <color name="splash_bg">#FF0E0B1A</color>
+    <color name="icon_bg_start">#FF7C4DFF</color>
+    <color name="icon_bg_end">#FFFF4F9A</color>
+    <color name="widget_text">#FFFFFFFF</color>
+</resources>
