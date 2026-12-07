@@ -263,9 +263,12 @@ fun MediaRow(
     ) {
         Box(contentAlignment = Alignment.Center) {
             ArtworkImage(artUri, Modifier.size(50.dp), seed = seed, shape = artShape, sizePx = 160, icon = icon)
-            AnimatedVisibility(active, enter = fadeIn(), exit = fadeOut()) {
-                Box(Modifier.size(50.dp).clip(artShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                    PlayingBars(playing, color = Color.White)
+            if (bg > 0.01f) {
+                Box(
+                    Modifier.size(50.dp).clip(artShape).background(Color.Black.copy(alpha = 0.45f * bg)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlayingBars(playing, color = Color.White.copy(alpha = bg))
                 }
             }
         }
