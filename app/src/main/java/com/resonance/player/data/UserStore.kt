@@ -63,6 +63,16 @@ object UserStore {
         d.copy(favorites = if (key in d.favorites) d.favorites - key else d.favorites + key)
     }
 
+    /** Adds (or removes) many songs to favourites in one go. */
+    fun setFavorites(keys: List<String>, favorite: Boolean) = mutate { d ->
+        d.copy(favorites = if (favorite) d.favorites + keys else d.favorites - keys.toSet())
+    }
+
+    fun removeManyFromPlaylist(id: String, keys: Collection<String>) {
+        val set = keys.toSet()
+        updatePlaylist(id) { p -> p.copy(items = p.items.filter { it !in set }) }
+    }
+
     fun recordPlay(key: String) = mutate { d ->
         d.copy(
             playCounts = d.playCounts + (key to ((d.playCounts[key] ?: 0) + 1)),

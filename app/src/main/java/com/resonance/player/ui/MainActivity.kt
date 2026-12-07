@@ -177,8 +177,11 @@ private fun AppRoot(hasPermission: Boolean, onRequestPermission: () -> Unit) {
     val playerOpen = nav.playerOpen.value
     val atRoot = nav.stack.size == 1
 
-    BackHandler(enabled = playerOpen || !atRoot || nav.tab.value != Tab.HOME) {
+    val selecting = ui.selected.isNotEmpty()
+    LaunchedEffect(nav.current, nav.tab.value, playerOpen) { ui.clearSelection() }
+    BackHandler(enabled = selecting || playerOpen || !atRoot || nav.tab.value != Tab.HOME) {
         when {
+            selecting -> ui.clearSelection()
             playerOpen -> nav.playerOpen.value = false
             !atRoot -> nav.pop()
             else -> nav.tab.value = Tab.HOME
@@ -214,13 +217,16 @@ private fun AppRoot(hasPermission: Boolean, onRequestPermission: () -> Unit) {
 
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
             AnimatedVisibility(
-                state.current != null && !playerOpen,
+                state.current != null && !playerOpen && !selecting,
                 enter = slideInVertically(spring(dampingRatio = Spring.DampingRatioMediumBouncy)) { it } + fadeIn(),
                 exit = slideOutVertically { it } + fadeOut(),
             ) {
                 MiniPlayer(if (atRoot) Modifier else Modifier.navigationBarsPadding()) { nav.playerOpen.value = true }
             }
-            AnimatedVisibility(atRoot, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            AnimatedVisibility(selecting, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                com.resonance.player.ui.components.SelectionBar()
+            }
+            AnimatedVisibility(atRoot && !selecting, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.97f)) {
                     Tab.entries.forEach { t ->
                         val icon: ImageVector = when (t) {

@@ -1,6 +1,4 @@
-- Close button (✕) in the notification and lock-screen player: stops playback and removes the player completely
-- Choose the notification buttons in Settings › Playback: Skip back + Close, or Skip back + Skip forward
-- Widgets are now fully independent:
-  - A "Music" widget keeps your song even while a library book plays on another widget, and tapping play switches back to your music where you left it
-  - A library-item or playlist widget always plays its own content instead of controlling whatever else is on
-  - New "Anything playing" widget option if you want one that follows everything
+- Select many songs at once: long-press any song, then tap others to add or remove them
+- Select all / Deselect all, and cancel with ✕ or the back button
+- Do it all in one go from the bottom bar: Play, Shuffle, Play next, Add to queue, Add to playlist, Add to library, Favourite, Share, and Remove (inside a playlist)
+- Works everywhere songs are listed: Songs, albums, artists, folders, playlists and search

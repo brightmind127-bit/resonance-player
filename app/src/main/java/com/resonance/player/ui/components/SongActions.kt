@@ -9,9 +9,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import com.resonance.player.data.CoverStore
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,6 +108,41 @@ class UiActions(val snackbar: SnackbarHostState, private val scope: CoroutineSco
         coverLaunch++
     }
 
+    // ---------------- multi-select ----------------
+    val selected = mutableStateListOf<String>()
+    val selectedSet: Set<String> by derivedStateOf { selected.toSet() }
+    var selectionPool by mutableStateOf<List<Song>>(emptyList())
+    var selectionPlaylistId by mutableStateOf<String?>(null)
+
+    /** Long-press: enter selection mode with this song selected (or toggle it if already selecting). */
+    fun startSelection(song: Song, pool: List<Song>, playlistId: String?) {
+        if (selected.isEmpty()) {
+            selectionPool = pool
+            selectionPlaylistId = playlistId
+            selected.add(song.key)
+            toast("Tap more songs to select them")
+        } else toggleSelection(song)
+    }
+
+    fun toggleSelection(song: Song) {
+        if (song.key in selected) selected.remove(song.key) else selected.add(song.key)
+    }
+
+    fun selectAll() {
+        val keys = selectionPool.map { it.key }.distinct()
+        selected.clear(); selected.addAll(keys)
+    }
+
+    fun clearSelection() {
+        if (selected.isNotEmpty()) selected.clear()
+    }
+
+    /** Selected songs in list order. */
+    fun selectedSongs(): List<Song> {
+        val set = selectedSet
+        return selectionPool.filter { it.key in set }.distinctBy { it.key }
+    }
+
     fun options(song: Song, playlistId: String? = null) {
         optionsPlaylistId = playlistId
         optionsFor = song
@@ -139,6 +181,8 @@ fun SongRow(
     val ctx = LocalContext.current
     val state by PlayerConnection.state.collectAsState()
     val active = state.current?.mediaId == song.key
+    val selecting = ui.selected.isNotEmpty()
+    val isSelected = selecting && song.key in ui.selectedSet
     MediaRow(
         title = song.title,
         subtitle = buildString {
@@ -151,11 +195,23 @@ fun SongRow(
         seed = song.album,
         active = active,
         playing = active && state.isPlaying,
+        selected = isSelected,
         modifier = modifier,
-        onMenu = { ui.options(song, playlistId) },
+        onLongClick = { ui.startSelection(song, queue, playlistId) },
+        onMenu = if (selecting) null else ({ ui.options(song, playlistId) }),
+        trailing = if (selecting) ({
+            Icon(
+                if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }) else null,
     ) {
-        if (active) PlayerConnection.togglePlay(ctx)
-        else PlayerConnection.playSongs(ctx, queue, index, source = source)
+        when {
+            selecting -> ui.toggleSelection(song)
+            active -> PlayerConnection.togglePlay(ctx)
+            else -> PlayerConnection.playSongs(ctx, queue, index, source = source)
+        }
     }
 }
 
@@ -384,5 +440,99 @@ fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
 fun IconBadge(icon: ImageVector, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, size: Int = 48) {
     Box(modifier.size(size.dp).clip(RoundedCornerShape((size / 3).dp)).background(color), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size((size / 2).dp))
+    }
+}
+
+/** Bottom bar shown while songs are selected: bulk actions for everything selected. */
+@Composable
+fun SelectionBar(modifier: Modifier = Modifier) {
+    val ui = LocalUi.current
+    val ctx = LocalContext.current
+    val data by UserStore.data.collectAsState()
+    val count = ui.selected.size
+    val allSelected = count >= ui.selectionPool.distinctBy { it.key }.size && count > 0
+    val songs = { ui.selectedSongs() }
+    fun done(msg: String?) {
+        ui.clearSelection()
+        if (msg != null) ui.toast(msg)
+    }
+    androidx.compose.material3.Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 8.dp,
+        shadowElevation = 12.dp,
+    ) {
+        Column(Modifier.navigationBarsPadding().padding(top = 6.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(onClick = { ui.clearSelection() }) {
+                    Icon(Icons.Rounded.Close, "Cancel selection")
+                }
+                Text("$count selected", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { if (allSelected) ui.clearSelection() else ui.selectAll() }) {
+                    Text(if (allSelected) "Deselect all" else "Select all (${ui.selectionPool.distinctBy { it.key }.size})")
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BulkAction(Icons.Rounded.PlayArrow, "Play") {
+                    PlayerConnection.playSongs(ctx, songs(), 0); done(null)
+                }
+                BulkAction(Icons.Rounded.Shuffle, "Shuffle") {
+                    PlayerConnection.playSongs(ctx, songs(), shuffle = true); done(null)
+                }
+                BulkAction(Icons.Rounded.SkipNext, "Play next") {
+                    val s = songs(); PlayerConnection.playNext(ctx, s); done("${s.size} songs play next")
+                }
+                BulkAction(Icons.AutoMirrored.Rounded.QueueMusic, "Add to queue") {
+                    val s = songs(); PlayerConnection.addToQueue(ctx, s); done("${s.size} songs added to queue")
+                }
+                BulkAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Playlist") {
+                    ui.addToPlaylist = songs(); ui.clearSelection()
+                }
+                BulkAction(Icons.Rounded.LibraryAdd, "Library") {
+                    ui.addToLibrary = songs(); ui.clearSelection()
+                }
+                val allFav = ui.selected.all { it in data.favorites }
+                BulkAction(if (allFav) Icons.Rounded.FavoriteBorder else Icons.Rounded.Favorite, if (allFav) "Unfavourite" else "Favourite") {
+                    val s = songs()
+                    UserStore.setFavorites(s.map { it.key }, !allFav)
+                    done(if (allFav) "Removed from favourites" else "${s.size} added to favourites")
+                }
+                ui.selectionPlaylistId?.let { pid ->
+                    BulkAction(Icons.Rounded.Delete, "Remove") {
+                        val s = songs()
+                        UserStore.removeManyFromPlaylist(pid, s.map { it.key })
+                        done("Removed ${s.size} from playlist")
+                    }
+                }
+                BulkAction(Icons.Rounded.Share, "Share") {
+                    val s = songs()
+                    val uris = ArrayList(s.map { it.uri })
+                    val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("audio/*")
+                        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runCatching { ctx.startActivity(Intent.createChooser(send, "Share ${s.size} songs")) }
+                    done(null)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp)).bouncy(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp), maxLines = 1)
     }
 }

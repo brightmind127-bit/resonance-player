@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
@@ -246,6 +247,7 @@ fun MediaRow(
     seed: String = title,
     active: Boolean = false,
     playing: Boolean = false,
+    selected: Boolean = false,
     icon: ImageVector = Icons.Rounded.MusicNote,
     artShape: Shape = RoundedCornerShape(10.dp),
     trailing: (@Composable () -> Unit)? = null,
@@ -253,13 +255,14 @@ fun MediaRow(
     onMenu: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    val bg by animateFloatAsState(if (active) 1f else 0f, tween(300), label = "active")
+    val bg by animateFloatAsState(if (active && !selected) 1f else 0f, tween(300), label = "active")
+    val sel by animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "selected")
     Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f * bg))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f * bg + 0.24f * sel))
             .bouncy(onLongClick = onLongClick ?: onMenu, scaleDown = 0.98f, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -272,6 +275,15 @@ fun MediaRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     PlayingBars(playing, color = Color.White.copy(alpha = bg))
+                }
+            }
+            if (sel > 0.01f) {
+                Box(
+                    Modifier.size(50.dp).clip(artShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f * sel)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size((28 * sel).dp))
                 }
             }
         }
