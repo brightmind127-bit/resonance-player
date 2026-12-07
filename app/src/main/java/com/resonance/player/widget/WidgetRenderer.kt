@@ -134,9 +134,12 @@ object WidgetRenderer {
                 val chapter = book.tracks.getOrNull(book.trackIndex)?.title ?: ""
                 return Display(
                     title = book.name,
-                    subtitle = if (book.tracks.size > 1) chapter else book.author.ifBlank { "Library" },
+                    subtitle = if (playingThis && book.tracks.size > 1) now.artist.ifBlank { chapter }
+                        else if (book.tracks.size > 1) chapter else book.author.ifBlank { "Library" },
                     extra = extra,
-                    artUri = book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
+                    // Cover of the exact chapter/file: the live one while playing, else where you stopped.
+                    artUri = if (playingThis) now.artUri
+                        else book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
                     playing = playingThis && now.playing,
                     progress = if (playingThis) now.progress else (book.progress * 1000).toInt(),
                 )
@@ -196,7 +199,7 @@ object WidgetRenderer {
                     setImageViewBitmap(R.id.art, art)
                     setInt(R.id.art, "setColorFilter", Color.TRANSPARENT)
                 } else {
-                    setImageViewResource(R.id.art, if (cfg.source == WidgetConfig.SOURCE_BOOK) R.drawable.ic_w_book else R.drawable.ic_w_note)
+                    setImageViewResource(R.id.art, R.drawable.ic_w_note)
                     setInt(R.id.art, "setColorFilter", fg)
                 }
             } else setViewVisibility(R.id.art, View.GONE)

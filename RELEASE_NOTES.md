@@ -1,4 +1,2 @@
-- Select many library items: long-press a book, tap others, or Select all
-- Bulk actions for library items: Remove from library, Move to another library, Mark done / not done, Reset position
-- Select chapters inside an item the same way and remove them (your saved position is kept)
-- Removing only takes items out of Ripple — your audio files always stay on your phone
+- Library widgets now show the cover of the exact chapter or file that's playing (or where you stopped), instead of a generic library picture
+- Library widgets show the current chapter name while playing
