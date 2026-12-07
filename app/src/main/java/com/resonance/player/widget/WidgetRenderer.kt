@@ -214,6 +214,7 @@ object WidgetRenderer {
         app = ctx.applicationContext
         val mgr = AppWidgetManager.getInstance(ctx)
         val cfg = WidgetConfigStore.get(ctx, id)
+        val widgetWidthDp = runCatching { mgr.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) }.getOrDefault(0)
         val d = display(cfg, now)
         val art: Bitmap? = if (cfg.showArt && d.artUri != null) Artwork.loadBlocking(ctx, d.artUri, 200) else null
 
@@ -301,6 +302,19 @@ object WidgetRenderer {
             }
             if (layout != R.layout.widget_small) {
                 setProgressBar(R.id.progress, 1000, d.progress.coerceIn(0, 1000), false)
+                // Thick round marker at the current position (Android 12+ can position it).
+                if (Build.VERSION.SDK_INT >= 31 && widgetWidthDp > 0) {
+                    val sidePadding = when (layout) {
+                        R.layout.widget_large -> 28
+                        R.layout.widget_square -> 24
+                        else -> 20
+                    }
+                    val barDp = (widgetWidthDp - sidePadding).coerceAtLeast(40)
+                    val x = (d.progress.coerceIn(0, 1000) / 1000f) * (barDp - 16)
+                    setViewVisibility(R.id.thumb, View.VISIBLE)
+                    setViewLayoutMargin(R.id.thumb, RemoteViews.MARGIN_START, x, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                    setInt(R.id.thumb, "setColorFilter", accent)
+                } else setViewVisibility(R.id.thumb, View.GONE)
                 if (Build.VERSION.SDK_INT >= 31) {
                     setColorStateList(R.id.progress, "setProgressTintList", android.content.res.ColorStateList.valueOf(accent))
                     setColorStateList(R.id.progress, "setProgressBackgroundTintList",

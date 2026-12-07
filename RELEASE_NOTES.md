@@ -1,3 +1,3 @@
-- Wide widget: the play bar now has its own full-width row under the song and buttons, so it's easy to tap
-- Finer jumps: tap anywhere on a widget's play bar (20 spots across)
-- Skip back / forward are now rounded arrows with the seconds shown inside — in widgets, the notification and the player
+- Widget play bars now show a thick round marker at the current position, in the widget's accent colour (Android 12+)
+- The bar and marker update more often while playing (about every 5 seconds)
+- Tap anywhere on the bar to move playback there
