@@ -49,6 +49,11 @@ object WidgetActions {
         val cmd = intent.getIntExtra(EXTRA_CMD, 0)
         val wid = intent.getIntExtra(EXTRA_WIDGET, -1)
         val cfg = WidgetConfigStore.get(ctx, wid)
+        // The play bar only ever changes the position — it never starts, pauses or switches anything.
+        if (cmd in SEEK_BASE until SEEK_BASE + 20) {
+            seekOwnContent(ctx, player, cfg, (cmd - SEEK_BASE + 0.5f) / 20f)
+            return
+        }
         // Each widget controls only its own content. If something else is playing,
         // any button first switches to this widget's content (positions are saved).
         if (!switchToOwnContentIfNeeded(ctx, player, cfg)) return
@@ -58,14 +63,6 @@ object WidgetActions {
             PREV -> player.seekToPrevious()
             REW -> seekBackward(player)
             FWD -> seekForward(player)
-            in SEEK_BASE until SEEK_BASE + 20 -> {
-                val dur = player.duration
-                if (dur != androidx.media3.common.C.TIME_UNSET && dur > 0) {
-                    val fraction = (cmd - SEEK_BASE + 0.5f) / 20f
-                    player.seekTo((dur * fraction).toLong())
-                    if (!player.isPlaying) player.play()
-                }
-            }
         }
     }
 
@@ -138,6 +135,47 @@ object WidgetActions {
         player.prepare()
         player.play()
         return true
+    }
+
+    /** Jumps within this widget's content: live if it's loaded, otherwise moves its saved position. */
+    private fun seekOwnContent(ctx: Context, player: Player, cfg: WidgetConfig, fraction: Float) {
+        val playingBook = MediaIds.parseBook(player.currentMediaItem?.mediaId)?.first
+        fun seekLive() {
+            val dur = player.duration
+            if (dur != androidx.media3.common.C.TIME_UNSET && dur > 0) player.seekTo((dur * fraction).toLong())
+        }
+        fun seekBook(book: com.resonance.player.data.Book) {
+            if (playingBook == book.id) { seekLive(); return }
+            val t = book.tracks.getOrNull(book.trackIndex) ?: return
+            if (t.durationMs > 0) UserStore.saveBookProgress(book.id, book.trackIndex, (t.durationMs * fraction).toLong(), flush = true)
+        }
+        when (cfg.source) {
+            WidgetConfig.SOURCE_BOOK -> UserStore.findBook(cfg.sourceId)?.let { seekBook(it) }
+            WidgetConfig.SOURCE_LIBRARY -> {
+                val lib = UserStore.data.value.libraries.firstOrNull { it.id == cfg.sourceId } ?: return
+                val book = lib.books.firstOrNull { it.id == playingBook }
+                    ?: lib.books.filter { it.tracks.isNotEmpty() }.maxByOrNull { maxOf(it.lastPlayed, it.added) } ?: return
+                seekBook(book)
+            }
+            WidgetConfig.SOURCE_PLAYLIST -> {
+                if (PlaylistContext.activeId() == cfg.sourceId && player.mediaItemCount > 0) seekLive()
+                else {
+                    QueueStore.setSavedFraction(ctx, "pl_${cfg.sourceId}", fraction)
+                    ctx.getSharedPreferences("widget_pl_${cfg.sourceId}", Context.MODE_PRIVATE).edit()
+                        .putInt("progress", (fraction * 1000).toInt()).apply()
+                }
+            }
+            WidgetConfig.SOURCE_NOW -> {
+                if (MusicContext.isMusic(player)) seekLive()
+                else {
+                    QueueStore.setSavedFraction(ctx, QueueStore.MUSIC, fraction)
+                    ctx.getSharedPreferences("widget_music", Context.MODE_PRIVATE).edit()
+                        .putInt("progress", (fraction * 1000).toInt()).apply()
+                }
+            }
+            else -> if (player.mediaItemCount > 0) seekLive()
+        }
+        WidgetRenderer.updateAll(ctx)
     }
 
     private fun playEverything(player: Player) {

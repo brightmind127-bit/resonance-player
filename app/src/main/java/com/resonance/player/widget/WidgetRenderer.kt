@@ -401,18 +401,22 @@ object WidgetRenderer {
                 setOnClickPendingIntent(R.id.btn_rew, WidgetActions.pending(ctx, id, WidgetActions.REW))
                 setOnClickPendingIntent(R.id.btn_fwd, WidgetActions.pending(ctx, id, WidgetActions.FWD))
                 // Tap anywhere on the play bar to jump there (20 tap zones).
-                // Playing: tapping the bar jumps there and opens a floating bar you can drag.
-                // Not playing this widget's content: tapping the bar switches to it, like play.
-                if (layout != R.layout.widget_small) SEEK_IDS.forEachIndexed { i, zone ->
-                    val pi = if (d.active) PendingIntent.getActivity(
-                        ctx, 700_000 + id * 32 + i,
-                        Intent(ctx, SeekPopupActivity::class.java)
-                            .putExtra(SeekPopupActivity.EXTRA_FRACTION, (i + 0.5f) / SEEK_IDS.size)
-                            .setData(android.net.Uri.parse("resonance://seek/$id/$i"))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    ) else WidgetActions.pending(ctx, id, WidgetActions.PLAY)
-                    setOnClickPendingIntent(zone, pi)
+                // Tapping the bar moves the position to that spot (never plays or pauses).
+                if (layout != R.layout.widget_small) {
+                    SEEK_IDS.forEachIndexed { i, zone ->
+                        setOnClickPendingIntent(zone, WidgetActions.pending(ctx, id, WidgetActions.SEEK_BASE + i))
+                    }
+                    // Tapping the circle opens a floating bar where the circle can be dragged.
+                    if (d.active) setOnClickPendingIntent(
+                        R.id.thumb,
+                        PendingIntent.getActivity(
+                            ctx, 700_000 + id,
+                            Intent(ctx, SeekPopupActivity::class.java)
+                                .setData(android.net.Uri.parse("resonance://seek/$id"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        ),
+                    )
                 }
             }
             val open = PendingIntent.getActivity(

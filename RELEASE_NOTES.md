@@ -1,2 +1,3 @@
-- Drag to seek from your widget: tap the widget's play bar and a floating player bar pops up over your home screen with a big circle you can drag — let go to jump
-- The tap also jumps straight to the spot you touched; the floating bar has ±10s and play/pause, and closes by itself after a few seconds (or tap outside it)
+- Fixed: tapping a widget's play bar no longer starts or pauses anything — it only moves the position to where you tap
+- If the widget's item isn't the one playing, the tap moves its saved position, so it resumes from there next time
+- Tap the round marker on the bar to open a floating bar where you can drag the circle from start to end (Android doesn't allow dragging directly inside home-screen widgets)

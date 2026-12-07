@@ -83,13 +83,6 @@
                 android:progress="0"
                 android:progressTint="#FFFFFFFF"
                 android:progressBackgroundTint="#55FFFFFF" />
-            <ImageView
-                android:id="@+id/thumb"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_gravity="center_vertical|start"
-                android:visibility="gone"
-                android:src="@drawable/widget_thumb" />
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
@@ -195,6 +188,13 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1" />
             </LinearLayout>
+            <ImageView
+                android:id="@+id/thumb"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_gravity="center_vertical|start"
+                android:visibility="gone"
+                android:src="@drawable/widget_thumb" />
         </FrameLayout>
         <LinearLayout
             android:layout_width="match_parent"

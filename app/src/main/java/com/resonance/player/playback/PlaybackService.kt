@@ -165,10 +165,17 @@ class PlaybackService : MediaSessionService() {
             // Started from a home-screen widget: must be in the foreground right away.
             goForegroundNow()
             WidgetActions.handle(this, player, intent)
+            // Make Media3 re-post its full notification over the temporary one.
+            if (player.mediaItemCount > 0) session?.setCustomLayout(customLayout())
             scope.launch {
                 delay(2500)
                 if (!player.isPlaying && !player.playWhenReady) {
-                    ServiceCompat.stopForeground(this@PlaybackService, ServiceCompat.STOP_FOREGROUND_DETACH)
+                    if (player.mediaItemCount == 0) {
+                        ServiceCompat.stopForeground(this@PlaybackService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    } else {
+                        ServiceCompat.stopForeground(this@PlaybackService, ServiceCompat.STOP_FOREGROUND_DETACH)
+                        session?.setCustomLayout(customLayout())
+                    }
                 }
             }
             return START_NOT_STICKY

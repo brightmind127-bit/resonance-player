@@ -111,6 +111,22 @@ object QueueStore {
         runCatching { file(ctx, name).writeText(o.toString()) }
     }
 
+    /** Moves the saved position of a stored queue to [fraction] of its current item. */
+    fun setSavedFraction(ctx: Context, name: String, fraction: Float) {
+        runCatching {
+            val f = file(ctx, name)
+            if (!f.exists()) return
+            val o = JSONObject(f.readText())
+            val arr = o.getJSONArray("items")
+            val idx = o.optInt("index").coerceIn(0, arr.length() - 1)
+            val d = arr.getJSONObject(idx).optLong("d")
+            if (d > 0) {
+                o.put("pos", (d * fraction.coerceIn(0f, 1f)).toLong())
+                f.writeText(o.toString())
+            }
+        }
+    }
+
     fun load(ctx: Context, name: String = "queue"): Saved? = runCatching {
         val f = file(ctx, name)
         if (!f.exists()) return null
