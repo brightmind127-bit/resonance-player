@@ -1,3 +1,2 @@
-- Widget play bars now show a thick round marker at the current position, in the widget's accent colour (Android 12+)
-- The bar and marker update more often while playing (about every 5 seconds)
-- Tap anywhere on the bar to move playback there
+- Update alerts are much faster: Ripple checks as soon as you open it and every time you come back to it
+- Background checks about every 30 minutes (when online), so the update notification arrives even if the app is closed

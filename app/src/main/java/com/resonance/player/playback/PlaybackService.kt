@@ -286,6 +286,7 @@ class PlaybackService : MediaSessionService() {
         SleepTimer.tick(player)
         if (tickCount % 10 == 0 || loop == null) saveBookProgress(flush = false)
         if (tickCount % 150 == 0) saveQueues() // ~every 15s with loop, else 150s
+        if (tickCount % 1800 == 0) scope.launch { runCatching { com.resonance.player.update.Updater.check(this@PlaybackService, minIntervalMs = 10 * 60_000L) } }
         if (tickCount % 5 == 0) scheduleWidgetUpdate() // keeps the widget play bar and marker moving
     }
 

@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
         if (!hasAudioPermission.value) requestPermissions()
         // New app session: show the update popup again unless that version was skipped for good.
         Updater.closedThisSession.value = null
-        lifecycleScope.launch { Updater.check(this@MainActivity) }
+        lifecycleScope.launch { Updater.check(this@MainActivity, minIntervalMs = 0) } // right away on launch
         handleIntent(intent)
 
         setContent {
@@ -162,6 +162,12 @@ class MainActivity : ComponentActivity() {
             PlayerConnection.playUri(this, uri, meta?.title ?: name, meta?.artist)
             nav.playerOpen.value = true
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Also check whenever you come back to the app (at most every 2 minutes).
+        lifecycleScope.launch { Updater.check(this@MainActivity) }
     }
 
     override fun onStop() {

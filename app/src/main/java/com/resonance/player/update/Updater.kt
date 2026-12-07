@@ -90,12 +90,12 @@ object Updater {
      * Fetches the latest release. Automatic checks are throttled; [force] always asks GitHub.
      * Returns the release if it is newer than the installed version.
      */
-    suspend fun check(ctx: Context, force: Boolean = false, notify: Boolean = true): Release? {
+    suspend fun check(ctx: Context, force: Boolean = false, notify: Boolean = true, minIntervalMs: Long = 2 * 60_000L): Release? {
         val app = ctx.applicationContext
         if (!force && !autoCheckEnabled(app)) return null
         val now = System.currentTimeMillis()
         val last = sp(app).getLong("last_check", 0)
-        if (!force && now - last < 20 * 60_000L) return _available.value
+        if (!force && now - last < minIntervalMs) return _available.value
         val release = withContext(Dispatchers.IO) { fetchLatest() } ?: return null
         sp(app).edit().putLong("last_check", now).apply()
         _latest.value = release
@@ -114,6 +114,8 @@ object Updater {
         val conn = URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection
         conn.setRequestProperty("Accept", "application/vnd.github+json")
         conn.setRequestProperty("User-Agent", "Ripple-Android")
+        conn.setRequestProperty("Cache-Control", "no-cache")
+        conn.useCaches = false
         conn.connectTimeout = 10_000
         conn.readTimeout = 10_000
         try {
@@ -256,5 +258,26 @@ object Updater {
 
     fun resetDownload() {
         if (_download.value !is DownloadState.Running) _download.value = null
+    }
+}
+
+/** Checks for updates in the background (about every 30 minutes, when online), even with the app closed. */
+class UpdateWorker(context: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        runCatching { Updater.check(applicationContext, minIntervalMs = 10 * 60_000L) }
+        return Result.success()
+    }
+
+    companion object {
+        fun schedule(ctx: Context) {
+            val req = androidx.work.PeriodicWorkRequestBuilder<UpdateWorker>(30, java.util.concurrent.TimeUnit.MINUTES)
+                .setConstraints(
+                    androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()
+                )
+                .build()
+            androidx.work.WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+                "ripple_update_check", androidx.work.ExistingPeriodicWorkPolicy.KEEP, req,
+            )
+        }
     }
 }

@@ -22,6 +22,7 @@ class ResonanceApp : Application() {
         UserStore.init(this)
         com.resonance.player.data.CoverStore.init(this)
         MusicRepository.init(this)
+        runCatching { com.resonance.player.update.UpdateWorker.schedule(this) }
 
         // Refresh widgets when libraries, books or playlists are added, renamed or removed,
         // so a widget whose item was removed shows "Tap to choose" right away.
