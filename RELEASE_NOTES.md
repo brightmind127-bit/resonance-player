@@ -1,3 +1,4 @@
-- Widget edges: the coloured border is replaced by an elegant gold or silver filigree (corner ornaments with a fine line)
-- Auto: gold for library widgets, silver for playlist widgets, none for music — or pick Gold, Silver or None for any widget
-- New "Decoration visibility" slider in widget setup to make the ornament subtle or bold
+- Widgets now show a play bar (wide, square and large sizes) that moves while playing, in the widget's accent colour
+- Tap anywhere on the widget's play bar to jump to that point
+- Small skip back / skip forward buttons added to the wide and square widgets (large already had them)
+- Large widgets show the elapsed time and length under the bar

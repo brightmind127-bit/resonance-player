@@ -25,6 +25,7 @@ import com.resonance.player.playback.PlaybackExtras
 import com.resonance.player.ui.MainActivity
 import com.resonance.player.util.Artwork
 import com.resonance.player.util.formatDurationWords
+import com.resonance.player.util.formatTime
 import java.util.concurrent.Executors
 
 /** What a widget should show. */
@@ -37,11 +38,14 @@ private data class Display(
     val progress: Int, // 0..1000
     /** The widget's item/playlist/library no longer exists: buttons open the widget setup. */
     val missing: Boolean = false,
+    val posMs: Long = 0,
+    val durMs: Long = 0,
 )
 
 private data class NowState(
     val mediaId: String?, val title: String, val artist: String, val artUri: String?,
     val playing: Boolean, val progress: Int, val source: String?,
+    val posMs: Long = 0, val durMs: Long = 0,
 )
 
 object WidgetRenderer {
@@ -80,6 +84,7 @@ object WidgetRenderer {
                 item.mediaId, item.mediaMetadata.title?.toString() ?: "Unknown",
                 item.mediaMetadata.artist?.toString() ?: "", MediaIds.artUri(item), p.isPlaying, prog,
                 PlaybackExtras.queueSource.value,
+                posMs = p.currentPosition.coerceAtLeast(0), durMs = if (dur != C.TIME_UNSET && dur > 0) dur else 0,
             )
         }
         val sp = ctx.getSharedPreferences("widget_snapshot", Context.MODE_PRIVATE)
@@ -126,7 +131,7 @@ object WidgetRenderer {
     }
 
     private fun display(cfg: WidgetConfig, now: NowState): Display {
-        val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress)
+        val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress, posMs = now.posMs, durMs = now.durMs)
         when (cfg.source) {
             WidgetConfig.SOURCE_NOW -> {
                 val nowIsMusic = now.mediaId != null && MediaIds.parseBook(now.mediaId) == null &&
@@ -191,8 +196,15 @@ object WidgetRenderer {
                 else book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
             playing = playingThis && now.playing,
             progress = if (playingThis) now.progress else (book.progress * 1000).toInt(),
+            posMs = if (playingThis) now.posMs else book.positionMs,
+            durMs = if (playingThis) now.durMs else book.tracks.getOrNull(book.trackIndex)?.durationMs ?: 0,
         )
     }
+
+    private val SEEK_IDS = listOf(
+        R.id.seek0, R.id.seek1, R.id.seek2, R.id.seek3, R.id.seek4,
+        R.id.seek5, R.id.seek6, R.id.seek7, R.id.seek8, R.id.seek9,
+    )
 
     @Volatile private var app: Context? = null
 
@@ -280,7 +292,18 @@ object WidgetRenderer {
             if (layout == R.layout.widget_large) {
                 setTextViewText(R.id.extra, d.extra)
                 setTextColor(R.id.extra, fg)
-                setProgressBar(R.id.progress, 1000, d.progress, false)
+                setTextViewText(R.id.time_pos, if (d.durMs > 0) formatTime(d.posMs) else "")
+                setTextViewText(R.id.time_dur, if (d.durMs > 0) formatTime(d.durMs) else "")
+                setTextColor(R.id.time_pos, fg)
+                setTextColor(R.id.time_dur, fg)
+            }
+            if (layout != R.layout.widget_small) {
+                setProgressBar(R.id.progress, 1000, d.progress.coerceIn(0, 1000), false)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    setColorStateList(R.id.progress, "setProgressTintList", android.content.res.ColorStateList.valueOf(accent))
+                    setColorStateList(R.id.progress, "setProgressBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(ColorUtils.setAlphaComponent(fg, 70)))
+                }
             }
             if (cfg.showArt) {
                 setViewVisibility(R.id.art, View.VISIBLE)
@@ -343,7 +366,7 @@ object WidgetRenderer {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 )
-                listOf(R.id.btn_play, R.id.btn_next, R.id.btn_prev, R.id.btn_rew, R.id.btn_fwd, R.id.root, R.id.art, R.id.title, R.id.subtitle)
+                (listOf(R.id.btn_play, R.id.btn_next, R.id.btn_prev, R.id.btn_rew, R.id.btn_fwd, R.id.root, R.id.art, R.id.title, R.id.subtitle) + SEEK_IDS)
                     .forEach { setOnClickPendingIntent(it, setup) }
             } else {
                 setOnClickPendingIntent(R.id.btn_play, WidgetActions.pending(ctx, id, WidgetActions.PLAY))
@@ -351,6 +374,10 @@ object WidgetRenderer {
                 setOnClickPendingIntent(R.id.btn_prev, WidgetActions.pending(ctx, id, WidgetActions.PREV))
                 setOnClickPendingIntent(R.id.btn_rew, WidgetActions.pending(ctx, id, WidgetActions.REW))
                 setOnClickPendingIntent(R.id.btn_fwd, WidgetActions.pending(ctx, id, WidgetActions.FWD))
+                // Tap anywhere on the play bar to jump there (10 tap zones).
+                if (layout != R.layout.widget_small) SEEK_IDS.forEachIndexed { i, zone ->
+                    setOnClickPendingIntent(zone, WidgetActions.pending(ctx, id, WidgetActions.SEEK_BASE + i))
+                }
             }
             val open = PendingIntent.getActivity(
                 ctx, 900_000 + id, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
