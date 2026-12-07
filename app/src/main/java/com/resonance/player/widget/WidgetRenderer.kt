@@ -48,6 +48,8 @@ private data class NowState(
     val mediaId: String?, val title: String, val artist: String, val artUri: String?,
     val playing: Boolean, val progress: Int, val source: String?,
     val posMs: Long = 0, val durMs: Long = 0,
+    /** Read on the main thread: something is loaded in the player right now. */
+    val live: Boolean = false,
 )
 
 object WidgetRenderer {
@@ -139,6 +141,7 @@ object WidgetRenderer {
                 item.mediaMetadata.artist?.toString() ?: "", MediaIds.artUri(item), p.isPlaying, prog,
                 PlaybackExtras.queueSource.value,
                 posMs = p.currentPosition.coerceAtLeast(0), durMs = if (dur != C.TIME_UNSET && dur > 0) dur else 0,
+                live = true,
             )
         }
         val sp = ctx.getSharedPreferences("widget_snapshot", Context.MODE_PRIVATE)
@@ -186,7 +189,7 @@ object WidgetRenderer {
 
     private fun display(cfg: WidgetConfig, now: NowState): Display {
         val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress,
-            posMs = now.posMs, durMs = now.durMs, active = now.mediaId != null && PlaybackExtras.player?.currentMediaItem != null)
+            posMs = now.posMs, durMs = now.durMs, active = now.live)
         when (cfg.source) {
             WidgetConfig.SOURCE_NOW -> {
                 val nowIsMusic = now.mediaId != null && MediaIds.parseBook(now.mediaId) == null &&
@@ -251,7 +254,7 @@ object WidgetRenderer {
                 else book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
             playing = playingThis && now.playing,
             progress = if (playingThis) now.progress else (book.progress * 1000).toInt(),
-            active = playingThis && PlaybackExtras.player?.currentMediaItem != null,
+            active = playingThis && now.live,
             posMs = if (playingThis) now.posMs else book.positionMs,
             durMs = if (playingThis) now.durMs else book.tracks.getOrNull(book.trackIndex)?.durationMs ?: 0,
         )

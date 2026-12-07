@@ -1,3 +1,1 @@
-- Fixed: a newly added widget could stay blank white and not respond — widgets are now drawn immediately when you save their setup
-- Smoother widgets: cover colours and backgrounds are cached and overlapping refreshes are merged, so taps respond faster and the home screen doesn't lag
-- If a widget ever fails to draw, it now shows a short error message (tap it to open its setup) instead of a blank box
+- Fixed: widgets showed "Ripple widget error · IllegalStateException" and stopped updating (which made them look frozen and laggy, and new widgets stay white). Widgets now refresh properly again
