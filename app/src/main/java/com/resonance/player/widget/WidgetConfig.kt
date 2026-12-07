@@ -25,6 +25,8 @@ data class WidgetConfig(
         /** Mirrors whatever is playing, books included. */
         const val SOURCE_ANY = "any"
         const val SOURCE_BOOK = "book"
+        /** A whole library: continues whichever of its items you listened to last. */
+        const val SOURCE_LIBRARY = "library"
         const val SOURCE_PLAYLIST = "playlist"
 
         const val LAYOUT_AUTO = "auto"

@@ -35,6 +35,8 @@ private data class Display(
     val artUri: String?,
     val playing: Boolean,
     val progress: Int, // 0..1000
+    /** The widget's item/playlist/library no longer exists: buttons open the widget setup. */
+    val missing: Boolean = false,
 )
 
 private data class NowState(
@@ -127,32 +129,48 @@ object WidgetRenderer {
                 )
             }
             WidgetConfig.SOURCE_BOOK -> {
-                val book = UserStore.findBook(cfg.sourceId) ?: return nowDisplay.copy(extra = "Book was removed")
-                val playingThis = MediaIds.parseBook(now.mediaId)?.first == book.id
-                val pct = (book.progress * 100).toInt()
-                val extra = if (book.finished) "Finished" else "$pct% · ${formatDurationWords(book.remainingMs)} left"
-                val chapter = book.tracks.getOrNull(book.trackIndex)?.title ?: ""
-                return Display(
-                    title = book.name,
-                    subtitle = if (playingThis && book.tracks.size > 1) now.artist.ifBlank { chapter }
-                        else if (book.tracks.size > 1) chapter else book.author.ifBlank { "Library" },
-                    extra = extra,
-                    // Cover of the exact chapter/file: the live one while playing, else where you stopped.
-                    artUri = if (playingThis) now.artUri
-                        else book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
-                    playing = playingThis && now.playing,
-                    progress = if (playingThis) now.progress else (book.progress * 1000).toInt(),
-                )
+                val book = UserStore.findBook(cfg.sourceId) ?: return missingDisplay("This library item was removed")
+                return bookDisplay(book, now, null)
+            }
+            WidgetConfig.SOURCE_LIBRARY -> {
+                val lib = UserStore.data.value.libraries.firstOrNull { it.id == cfg.sourceId }
+                    ?: return missingDisplay("This library was removed")
+                val playingId = MediaIds.parseBook(now.mediaId)?.first
+                val book = lib.books.firstOrNull { it.id == playingId }
+                    ?: lib.books.filter { it.tracks.isNotEmpty() }.maxByOrNull { maxOf(it.lastPlayed, it.added) }
+                    ?: return Display(lib.name, "Empty library", "Add items in Ripple", null, false, 0)
+                return bookDisplay(book, now, lib.name)
             }
             WidgetConfig.SOURCE_PLAYLIST -> {
                 val pl = UserStore.data.value.playlists.firstOrNull { it.id == cfg.sourceId }
-                    ?: return nowDisplay.copy(extra = "Playlist was removed")
+                    ?: return missingDisplay("This playlist was removed")
                 if (now.source == "playlist:${pl.id}") return nowDisplay.copy(extra = pl.name)
                 val first = pl.items.firstOrNull()
                 return Display(pl.name, "${pl.items.size} songs", "Playlist", first, false, 0)
             }
         }
         return nowDisplay
+    }
+
+    private fun missingDisplay(reason: String) =
+        Display("Tap to choose", reason, "Tap the widget to pick what it plays", null, false, 0, missing = true)
+
+    private fun bookDisplay(book: com.resonance.player.data.Book, now: NowState, libName: String?): Display {
+        val playingThis = MediaIds.parseBook(now.mediaId)?.first == book.id
+        val pct = (book.progress * 100).toInt()
+        val extra = (if (libName != null) "$libName · " else "") +
+            if (book.finished) "Finished" else "$pct% · ${formatDurationWords(book.remainingMs)} left"
+        val chapter = book.tracks.getOrNull(book.trackIndex)?.title ?: ""
+        return Display(
+            title = book.name,
+            subtitle = if (playingThis && book.tracks.size > 1) now.artist.ifBlank { chapter }
+                else if (book.tracks.size > 1) chapter else book.author.ifBlank { libName ?: "Library" },
+            extra = extra,
+            artUri = if (playingThis) now.artUri
+                else book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
+            playing = playingThis && now.playing,
+            progress = if (playingThis) now.progress else (book.progress * 1000).toInt(),
+        )
     }
 
     @Volatile private var app: Context? = null
@@ -209,19 +227,35 @@ object WidgetRenderer {
             setInt(R.id.btn_play, "setColorFilter", onAccent)
             listOf(R.id.btn_prev, R.id.btn_next, R.id.btn_rew, R.id.btn_fwd).forEach { setInt(it, "setColorFilter", fg) }
 
-            setOnClickPendingIntent(R.id.btn_play, WidgetActions.pending(ctx, id, WidgetActions.PLAY))
-            setOnClickPendingIntent(R.id.btn_next, WidgetActions.pending(ctx, id, WidgetActions.NEXT))
-            setOnClickPendingIntent(R.id.btn_prev, WidgetActions.pending(ctx, id, WidgetActions.PREV))
-            setOnClickPendingIntent(R.id.btn_rew, WidgetActions.pending(ctx, id, WidgetActions.REW))
-            setOnClickPendingIntent(R.id.btn_fwd, WidgetActions.pending(ctx, id, WidgetActions.FWD))
+            if (d.missing) {
+                val setup = PendingIntent.getActivity(
+                    ctx, 800_000 + id,
+                    Intent(ctx, WidgetConfigActivity::class.java)
+                        .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                        .setData(android.net.Uri.parse("resonance://widget-setup/$id"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                listOf(R.id.btn_play, R.id.btn_next, R.id.btn_prev, R.id.btn_rew, R.id.btn_fwd, R.id.root, R.id.art, R.id.title, R.id.subtitle)
+                    .forEach { setOnClickPendingIntent(it, setup) }
+            } else {
+                setOnClickPendingIntent(R.id.btn_play, WidgetActions.pending(ctx, id, WidgetActions.PLAY))
+                setOnClickPendingIntent(R.id.btn_next, WidgetActions.pending(ctx, id, WidgetActions.NEXT))
+                setOnClickPendingIntent(R.id.btn_prev, WidgetActions.pending(ctx, id, WidgetActions.PREV))
+                setOnClickPendingIntent(R.id.btn_rew, WidgetActions.pending(ctx, id, WidgetActions.REW))
+                setOnClickPendingIntent(R.id.btn_fwd, WidgetActions.pending(ctx, id, WidgetActions.FWD))
+            }
             val open = PendingIntent.getActivity(
                 ctx, 900_000 + id, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PLAYER, true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            setOnClickPendingIntent(R.id.art, open)
-            setOnClickPendingIntent(R.id.title, open)
-            setOnClickPendingIntent(R.id.subtitle, open)
+            if (!d.missing) {
+                setOnClickPendingIntent(R.id.art, open)
+                setOnClickPendingIntent(R.id.title, open)
+                setOnClickPendingIntent(R.id.subtitle, open)
+            }
         }
 
         val layoutFor = mapOf(

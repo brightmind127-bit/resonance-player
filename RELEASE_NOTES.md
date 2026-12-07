@@ -1,6 +1,3 @@
-- Drag ≡ to change the order:
-  - in the playing queue (Up next)
-  - in your playlists (when no sort or date filter is on)
-  - for items inside a library ("My order", now the default sort)
-  - for chapters inside a library item
-- The list scrolls by itself when you drag near the top or bottom edge
+- Fixed: a library widget whose item was removed started copying the music widget. Widgets now never take over each other — if a widget's item, playlist or library is removed it shows "Tap to choose" and opens its setup
+- New widget option "A whole library": follows a library and continues whichever of its items you listened to last, so removing or finishing a book never breaks it
+- Widgets refresh right away when you add, rename or remove library items and playlists

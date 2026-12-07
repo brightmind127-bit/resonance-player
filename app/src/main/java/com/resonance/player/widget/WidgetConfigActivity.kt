@@ -108,6 +108,7 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             WidgetConfig.SOURCE_BOOK -> books.firstOrNull { it.second.id == cfg.sourceId }?.second?.name ?: "Choose a book"
             WidgetConfig.SOURCE_PLAYLIST -> data.playlists.firstOrNull { it.id == cfg.sourceId }?.name ?: "Choose a playlist"
             WidgetConfig.SOURCE_ANY -> "Now playing"
+            WidgetConfig.SOURCE_LIBRARY -> data.libraries.firstOrNull { it.id == cfg.sourceId }?.name ?: "Choose a library"
             else -> "Your music"
         })
 
@@ -117,6 +118,9 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
                 label = { Text("Music") })
             FilterChip(cfg.source == WidgetConfig.SOURCE_ANY, { cfg = cfg.copy(source = WidgetConfig.SOURCE_ANY, sourceId = "") },
                 label = { Text("Anything playing") })
+            FilterChip(cfg.source == WidgetConfig.SOURCE_LIBRARY, {
+                cfg = cfg.copy(source = WidgetConfig.SOURCE_LIBRARY, sourceId = data.libraries.firstOrNull()?.id ?: "")
+            }, label = { Text("A whole library") }, enabled = data.libraries.isNotEmpty())
             FilterChip(cfg.source == WidgetConfig.SOURCE_BOOK, {
                 cfg = cfg.copy(source = WidgetConfig.SOURCE_BOOK, sourceId = books.firstOrNull()?.second?.id ?: "")
             }, label = { Text("A library item") }, enabled = books.isNotEmpty())
@@ -129,6 +133,7 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
                 WidgetConfig.SOURCE_NOW -> "Your music only. Library books never take over this widget — tap play here to switch back to your music where you left it."
                 WidgetConfig.SOURCE_ANY -> "Shows and controls whatever is playing, including library books."
                 WidgetConfig.SOURCE_BOOK -> "Always this item. Play resumes it exactly where you left off."
+                WidgetConfig.SOURCE_LIBRARY -> "Follows a library: continues whichever of its items you listened to last. Keeps working when you remove or finish books."
                 else -> "Always this playlist."
             },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -138,6 +143,11 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
                 books.forEach { (lib, b) ->
                     FilterChip(cfg.sourceId == b.id, { cfg = cfg.copy(sourceId = b.id) }, label = { Text("${b.name} · $lib") })
                 }
+            }
+        }
+        if (cfg.source == WidgetConfig.SOURCE_LIBRARY) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                data.libraries.forEach { l -> FilterChip(cfg.sourceId == l.id, { cfg = cfg.copy(sourceId = l.id) }, label = { Text(l.name) }) }
             }
         }
         if (cfg.source == WidgetConfig.SOURCE_PLAYLIST) {
@@ -176,7 +186,14 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
             Text("Show cover art", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Switch(cfg.showArt, { cfg = cfg.copy(showArt = it) })
         }
-        Button(onClick = { onSave(cfg) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Add widget") }
+        val targetOk = when (cfg.source) {
+            WidgetConfig.SOURCE_BOOK -> books.any { it.second.id == cfg.sourceId }
+            WidgetConfig.SOURCE_LIBRARY -> data.libraries.any { it.id == cfg.sourceId }
+            WidgetConfig.SOURCE_PLAYLIST -> data.playlists.any { it.id == cfg.sourceId }
+            else -> true
+        }
+        if (!targetOk) Text("Pick an item above first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        Button(onClick = { onSave(cfg) }, Modifier.fillMaxWidth().height(52.dp), enabled = targetOk) { Text("Save widget") }
     }
 }
 
