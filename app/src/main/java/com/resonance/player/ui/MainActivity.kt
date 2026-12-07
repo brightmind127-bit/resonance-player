@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -216,12 +217,14 @@ private fun AppRoot(hasPermission: Boolean, onRequestPermission: () -> Unit) {
                             Tab.MUSIC -> Icons.Rounded.LibraryMusic
                             Tab.PLAYLISTS -> Icons.AutoMirrored.Rounded.QueueMusic
                             Tab.LIBRARIES -> Icons.Rounded.AutoStories
+                            Tab.SETTINGS -> Icons.Rounded.Settings
                         }
                         NavigationBarItem(
                             selected = nav.tab.value == t,
                             onClick = { nav.tab.value = t },
                             icon = { Icon(icon, t.label) },
-                            label = { Text(t.label) },
+                            label = { Text(t.label, maxLines = 1, softWrap = false) },
+                            alwaysShowLabel = true,
                         )
                     }
                 }
@@ -263,6 +266,7 @@ private fun Tabs(hasPermission: Boolean, onRequestPermission: () -> Unit) {
             Tab.MUSIC -> MusicTab()
             Tab.PLAYLISTS -> PlaylistsTab()
             Tab.LIBRARIES -> LibrariesTab()
+            Tab.SETTINGS -> SettingsScreen(showBack = false)
         }
     }
 }

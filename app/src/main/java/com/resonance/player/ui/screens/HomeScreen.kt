@@ -33,7 +33,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,7 @@ import com.resonance.player.ui.components.ArtworkImage
 import com.resonance.player.ui.components.EmptyState
 import com.resonance.player.ui.components.ListBottomPadding
 import com.resonance.player.ui.components.SectionHeader
+import com.resonance.player.ui.components.SmoothProgress
 import com.resonance.player.ui.components.bouncy
 import com.resonance.player.ui.theme.LocalAppTheme
 import com.resonance.player.util.formatDurationWords
@@ -112,7 +114,7 @@ fun HomeScreen() {
                             )
                         }
                         IconButton(onClick = { nav.push(Screen.Search) }) { Icon(Icons.Rounded.Search, "Search") }
-                        IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Rounded.Settings, "Settings") }
+                        IconButton(onClick = { nav.home(Tab.SETTINGS) }) { Icon(Icons.Rounded.Settings, "Settings") }
                     }
                     Spacer(Modifier.height(16.dp))
                     Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -252,15 +254,13 @@ private fun ContinueCard(book: Book) {
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            ArtworkImage(book.tracks.firstOrNull()?.uri, Modifier.size(64.dp), seed = book.name, icon = Icons.AutoMirrored.Rounded.MenuBook)
-            CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(74.dp), strokeWidth = 3.dp,
-                trackColor = Color.Transparent)
-        }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(book.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ArtworkImage(book.tracks.firstOrNull()?.uri, Modifier.size(60.dp), seed = book.name, icon = Icons.AutoMirrored.Rounded.MenuBook)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(book.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface)
             Text("${(book.progress * 100).toInt()}% · ${formatDurationWords(book.remainingMs)} left",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SmoothProgress(progress, Modifier.padding(top = 8.dp).fillMaxWidth().height(5.dp), MaterialTheme.colorScheme.primary)
         }
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.PlayArrow, "Continue", tint = MaterialTheme.colorScheme.onPrimary)

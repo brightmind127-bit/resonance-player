@@ -68,7 +68,10 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.HideImage
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
+import com.resonance.player.data.CoverStore
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.MoreVert
@@ -271,12 +274,11 @@ fun MiniPlayer(modifier: Modifier = Modifier, onOpen: () -> Unit) {
                 }
                 PlayPauseButton(state.isPlaying, size = 44, onClick = { PlayerConnection.togglePlay(ctx) })
                 IconButton(onClick = { PlayerConnection.next() }) { Icon(Icons.Rounded.SkipNext, "Next") }
+                IconButton(onClick = { PlayerConnection.stopAndClose() }, Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Close, "Stop and close", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomCenter),
-                color = artColor, trackColor = Color.Transparent,
-            )
+            SmoothProgress(progress, Modifier.fillMaxWidth().height(3.dp).align(Alignment.BottomCenter), artColor, Color.Transparent)
         }
     }
 }
@@ -429,8 +431,20 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                             DropdownMenuItem({ Text("Open in library") }, leadingIcon = { Icon(Icons.Rounded.Album, null) },
                                 onClick = { menu = false; onClose(); nav.push(Screen.BookDetail(book.id)) })
                         }
+                        val coverUris = book?.tracks?.map { it.uri } ?: listOfNotNull(artUri)
+                        DropdownMenuItem(
+                            { Text(if (book != null) "Change cover photo (whole item)" else "Change cover photo") },
+                            leadingIcon = { Icon(Icons.Rounded.Image, null) },
+                            onClick = { menu = false; ui.pickCover(coverUris, book?.name ?: item.titleText()) },
+                        )
+                        if (CoverStore.hasCover(artUri)) {
+                            DropdownMenuItem({ Text("Remove custom cover") }, leadingIcon = { Icon(Icons.Rounded.HideImage, null) },
+                                onClick = { menu = false; CoverStore.remove(ctx, coverUris) })
+                        }
                         DropdownMenuItem({ Text("Equalizer") }, leadingIcon = { Icon(Icons.Rounded.Equalizer, null) },
                             onClick = { menu = false; onClose(); nav.push(Screen.Equalizer) })
+                        DropdownMenuItem({ Text("Stop & close player") }, leadingIcon = { Icon(Icons.Rounded.Close, null) },
+                            onClick = { menu = false; onClose(); PlayerConnection.stopAndClose() })
                     }
                 }
             }
@@ -640,24 +654,45 @@ private fun SeekBar(durationMs: Long, accent: Color, loop: PlaybackExtras.AbLoop
     var dragValue by remember { mutableFloatStateOf(0f) }
     val dur = durationMs.coerceAtLeast(1)
     val value = if (dragging) dragValue else (pos.toFloat() / dur).coerceIn(0f, 1f)
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Box {
-            if (loop != null) {
-                BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp).align(Alignment.Center)) {
-                    val start = (loop.startMs.toFloat() / dur).coerceIn(0f, 1f)
-                    val end = ((loop.endMs ?: pos).toFloat() / dur).coerceIn(start, 1f)
-                    Box(
-                        Modifier.offset(x = maxWidth * start).width(maxWidth * (end - start)).height(14.dp)
-                            .clip(RoundedCornerShape(7.dp)).background(accent.copy(alpha = 0.25f))
-                    )
+    val thumb by animateFloatAsState(if (dragging) 22f else 14f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "thumb")
+    val trackH by animateFloatAsState(if (dragging) 8f else 5f, label = "track")
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .pointerInput(dur) {
+                    detectTapGestures { o ->
+                        PlayerConnection.seekTo(((o.x / size.width).coerceIn(0f, 1f) * dur).toLong())
+                    }
                 }
+                .pointerInput(dur) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { o -> dragging = true; dragValue = (o.x / size.width).coerceIn(0f, 1f) },
+                        onDragEnd = { PlayerConnection.seekTo((dragValue * dur).toLong()); dragging = false },
+                        onDragCancel = { dragging = false },
+                    ) { change, _ -> dragValue = (change.position.x / size.width).coerceIn(0f, 1f) }
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val w = maxWidth
+            // track
+            Box(Modifier.fillMaxWidth().height(trackH.dp).clip(RoundedCornerShape(50)).background(accent.copy(alpha = 0.22f)))
+            // A-B loop region
+            if (loop != null) {
+                val start = (loop.startMs.toFloat() / dur).coerceIn(0f, 1f)
+                val end = ((loop.endMs ?: pos).toFloat() / dur).coerceIn(start, 1f)
+                Box(
+                    Modifier.offset(x = w * start).width(w * (end - start)).height(16.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(accent.copy(alpha = 0.28f))
+                )
             }
-            Slider(
-                value = value,
-                onValueChange = { dragging = true; dragValue = it },
-                onValueChangeFinished = { PlayerConnection.seekTo((dragValue * dur).toLong()); dragging = false },
-                colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent,
-                    inactiveTrackColor = accent.copy(alpha = 0.24f)),
+            // progress
+            Box(Modifier.width(w * value).height(trackH.dp).clip(RoundedCornerShape(50)).background(accent))
+            // thumb
+            Box(
+                Modifier.offset(x = (w * value) - (thumb / 2).dp).size(thumb.dp)
+                    .shadow(4.dp, CircleShape).clip(CircleShape).background(accent)
             )
         }
         Row(Modifier.fillMaxWidth()) {

@@ -85,9 +85,8 @@ object QueueStore {
 
     fun save(ctx: Context, player: Player) {
         val count = player.mediaItemCount
-        if (count == 0) {
-            file(ctx).delete(); return
-        }
+        // Keep the last real queue on disk so "Stop & close" can still be resumed later.
+        if (count == 0) return
         val arr = JSONArray()
         for (i in 0 until count) {
             val it = player.getMediaItemAt(i)

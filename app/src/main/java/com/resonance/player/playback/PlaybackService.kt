@@ -95,16 +95,18 @@ class PlaybackService : MediaSessionService() {
         scheduleWidgetUpdate()
     }
 
+    // The system media panel places the first custom button to the right of Play and the
+    // second on the far left, so Forward goes first to keep ⏪ on the left and ⏩ on the right.
     private fun customLayout(): List<CommandButton> = listOf(
-        CommandButton.Builder()
-            .setDisplayName("Back ${Prefs.skipBackSec.value}s")
-            .setIconResId(R.drawable.ic_w_rewind)
-            .setSessionCommand(SessionCommand(CMD_REWIND, Bundle.EMPTY))
-            .build(),
         CommandButton.Builder()
             .setDisplayName("Forward ${Prefs.skipFwdSec.value}s")
             .setIconResId(R.drawable.ic_w_forward)
             .setSessionCommand(SessionCommand(CMD_FORWARD, Bundle.EMPTY))
+            .build(),
+        CommandButton.Builder()
+            .setDisplayName("Back ${Prefs.skipBackSec.value}s")
+            .setIconResId(R.drawable.ic_w_rewind)
+            .setSessionCommand(SessionCommand(CMD_REWIND, Bundle.EMPTY))
             .build(),
     )
 

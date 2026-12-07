@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.resonance.player.data.Book
+import com.resonance.player.data.CoverStore
 import com.resonance.player.data.Song
 
 /** Builds MediaItems and encodes where an item came from inside its mediaId. */
@@ -15,7 +16,8 @@ object MediaIds {
 
     fun song(s: Song): MediaItem = build(
         id = s.key, uri = s.uri, title = s.title, artist = s.artist, album = s.album,
-        art = if (s.albumId > 0) ContentUris.withAppendedId(ALBUM_ART, s.albumId) else null,
+        art = CoverStore.fileFor(s.key)?.let { Uri.fromFile(it) }
+            ?: if (s.albumId > 0) ContentUris.withAppendedId(ALBUM_ART, s.albumId) else null,
         durationMs = s.durationMs,
     )
 
@@ -26,7 +28,7 @@ object MediaIds {
             id = "$BOOK${book.id}|$index|${t.uri}", uri = Uri.parse(t.uri),
             title = if (book.tracks.size > 1) book.name else t.title.ifBlank { book.name },
             artist = if (book.tracks.size > 1) chapter else book.author.ifBlank { "Library" },
-            album = book.name, art = null, durationMs = t.durationMs,
+            album = book.name, art = CoverStore.fileFor(t.uri)?.let { Uri.fromFile(it) }, durationMs = t.durationMs,
         )
     }
 

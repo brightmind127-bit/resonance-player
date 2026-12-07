@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,10 +89,11 @@ fun seedGradient(seed: String, base: List<Color>): Brush {
 @Composable
 fun rememberArtwork(uri: String?, sizePx: Int = 384): ImageBitmap? {
     val context = LocalContext.current
-    var bmp by remember(uri, sizePx) {
+    val version by Artwork.version.collectAsState()
+    var bmp by remember(uri, sizePx, version) {
         mutableStateOf(uri?.let { Artwork.cached(it, sizePx)?.asImageBitmap() })
     }
-    LaunchedEffect(uri, sizePx) {
+    LaunchedEffect(uri, sizePx, version) {
         if (uri != null && bmp == null && !Artwork.isMissing(uri)) {
             bmp = Artwork.load(context, uri, sizePx)?.asImageBitmap()
         }
@@ -287,6 +290,14 @@ fun MediaRow(
         if (onMenu != null) {
             IconButton(onClick = onMenu) { Icon(Icons.Rounded.MoreVert, "More", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
+    }
+}
+
+/** Simple rounded progress bar (no gaps or end dots). */
+@Composable
+fun SmoothProgress(progress: Float, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, track: Color = color.copy(alpha = 0.2f)) {
+    Box(modifier.clip(RoundedCornerShape(50)).background(track)) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).clip(RoundedCornerShape(50)).background(color))
     }
 }
 

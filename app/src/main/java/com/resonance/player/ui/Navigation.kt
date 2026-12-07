@@ -30,7 +30,7 @@ const val SMART_RECENT_ADDED = "smart:recent_added"
 const val SMART_MOST_PLAYED = "smart:most_played"
 const val SMART_RECENT_PLAYED = "smart:recent_played"
 
-enum class Tab(val label: String) { HOME("Home"), MUSIC("Music"), PLAYLISTS("Playlists"), LIBRARIES("Libraries") }
+enum class Tab(val label: String) { HOME("Home"), MUSIC("Music"), PLAYLISTS("Playlists"), LIBRARIES("Libraries"), SETTINGS("Settings") }
 
 class Navigator {
     val stack = mutableStateListOf<Screen>(Screen.Tabs)

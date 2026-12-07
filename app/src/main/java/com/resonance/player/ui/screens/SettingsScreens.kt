@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -128,7 +129,7 @@ private fun LinkRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title
 }
 
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(showBack: Boolean = true) {
     val nav = LocalNav.current
     val ui = LocalUi.current
     val darkMode by Prefs.darkMode.flow.collectAsState()
@@ -137,10 +138,26 @@ fun SettingsScreen() {
     val minDur by Prefs.minDurationSec.flow.collectAsState()
     val secs = listOf(5, 10, 15, 30, 45, 60).map { it to "${it}s" }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = ListBottomPadding) {
-        item { DetailTopBar("Settings") }
+        item {
+            if (showBack) DetailTopBar("Settings")
+            else Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 20.dp, top = 16.dp))
+        }
+
+        item { SectionHeader("Theme", action = "See all") { nav.push(Screen.ThemePicker) } }
+        item {
+            Text("Tap a design to apply it instantly", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+        }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(Themes.all, key = { it.id }) { t ->
+                    Box(Modifier.width(150.dp)) { ThemeCard(t, t.id == themeId) { Prefs.themeId.set(t.id) } }
+                }
+            }
+        }
 
         item { SectionHeader("Appearance") }
-        item { LinkRow(Icons.Rounded.Palette, "Theme", Themes.byId(themeId).name + " · tap to browse all designs") { nav.push(Screen.ThemePicker) } }
+        item { LinkRow(Icons.Rounded.Palette, "All themes", Themes.byId(themeId).name + " · browse every design in a grid") { nav.push(Screen.ThemePicker) } }
         item {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                 Text("Light / dark", style = MaterialTheme.typography.bodyLarge)

@@ -107,6 +107,7 @@ import com.resonance.player.ui.components.LocalUi
 import com.resonance.player.ui.components.MediaRow
 import com.resonance.player.ui.components.PlayingBars
 import com.resonance.player.ui.components.SectionHeader
+import com.resonance.player.ui.components.SmoothProgress
 import com.resonance.player.ui.components.bouncy
 import com.resonance.player.ui.components.rememberArtColor
 import com.resonance.player.ui.components.rememberPosition
@@ -204,8 +205,7 @@ private fun LibraryCard(lib: Library, modifier: Modifier, onClick: () -> Unit) {
             }
         }
         if (lib.books.isNotEmpty()) {
-            LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().padding(top = 14.dp).height(6.dp).clip(CircleShape),
-                color = color, trackColor = color.copy(alpha = 0.18f))
+            SmoothProgress(progress, Modifier.fillMaxWidth().padding(top = 14.dp).height(6.dp).clip(CircleShape), color, color.copy(alpha = 0.18f))
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 lib.books.sortedByDescending { it.lastPlayed }.take(6).forEach { b ->
                     ArtworkImage(b.tracks.firstOrNull()?.uri, Modifier.size(40.dp).border(2.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp)),
@@ -448,8 +448,7 @@ private fun BookCard(book: Book, color: Color, modifier: Modifier) {
             if (book.author.isNotBlank()) Text(book.author, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(progress = { progress }, Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
-                color = color, trackColor = color.copy(alpha = 0.18f))
+            SmoothProgress(progress, Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color, color.copy(alpha = 0.18f))
             Text(
                 when {
                     book.finished -> "Finished ✓"
@@ -507,6 +506,14 @@ fun BookDetailScreen(id: String) {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem({ Text("Edit title / author") }, onClick = { editing = true; menu = false })
+                            DropdownMenuItem({ Text("Change cover photo") }, onClick = {
+                                menu = false; ui.pickCover(book.tracks.map { it.uri }, book.name)
+                            })
+                            if (com.resonance.player.data.CoverStore.hasCover(book.tracks.firstOrNull()?.uri)) {
+                                DropdownMenuItem({ Text("Remove custom cover") }, onClick = {
+                                    menu = false; com.resonance.player.data.CoverStore.remove(ctx, book.tracks.map { it.uri })
+                                })
+                            }
                             DropdownMenuItem({ Text(if (book.finished) "Mark as not finished" else "Mark as finished") },
                                 onClick = { UserStore.setBookFinished(book.id, !book.finished); menu = false })
                             DropdownMenuItem({ Text("Start over (reset position)") }, onClick = { UserStore.resetBook(book.id); menu = false; ui.toast("Position reset") })
@@ -521,8 +528,7 @@ fun BookDetailScreen(id: String) {
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (book.author.isNotBlank()) Text(book.author, style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LinearProgressIndicator(progress = { progress }, Modifier.padding(horizontal = 40.dp, vertical = 14.dp).fillMaxWidth().height(8.dp).clip(CircleShape),
-                    color = color, trackColor = color.copy(alpha = 0.2f))
+                SmoothProgress(progress, Modifier.padding(horizontal = 40.dp, vertical = 14.dp).fillMaxWidth().height(8.dp).clip(CircleShape), color, color.copy(alpha = 0.2f))
                 Text(
                     "${(book.progress * 100).toInt()}% · ${formatTime(book.listenedMs)} of ${formatTime(book.totalMs)} · ${formatDurationWords(book.remainingMs)} left",
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -604,9 +610,7 @@ fun BookDetailScreen(id: String) {
                     icon = Icons.Rounded.Headphones,
                 ) { PlayerConnection.playBook(ctx, book, i, if (i == book.trackIndex) book.positionMs else 0) }
                 if (chapterProgress in 0.001f..0.999f) {
-                    LinearProgressIndicator(progress = { chapterProgress.coerceIn(0f, 1f) },
-                        Modifier.padding(start = 84.dp, end = 24.dp).fillMaxWidth().height(3.dp).clip(CircleShape),
-                        color = color, trackColor = color.copy(alpha = 0.15f))
+                    SmoothProgress(chapterProgress.coerceIn(0f, 1f), Modifier.padding(start = 84.dp, end = 24.dp).fillMaxWidth().height(3.dp).clip(CircleShape), color, color.copy(alpha = 0.15f))
                 }
             }
         }

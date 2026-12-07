@@ -3,6 +3,13 @@
 package com.resonance.player.ui.components
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import com.resonance.player.data.CoverStore
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +91,15 @@ class UiActions(val snackbar: SnackbarHostState, private val scope: CoroutineSco
     var addToPlaylist by mutableStateOf<List<Song>?>(null)
     var addToLibrary by mutableStateOf<List<Song>?>(null)
     var info by mutableStateOf<Song?>(null)
+    var coverTarget: Pair<List<String>, String>? = null
+    var coverLaunch by mutableIntStateOf(0)
+
+    /** Opens the photo picker; the chosen image becomes the cover of every uri in [audioUris]. */
+    fun pickCover(audioUris: List<String>, name: String) {
+        if (audioUris.isEmpty()) return
+        coverTarget = audioUris to name
+        coverLaunch++
+    }
 
     fun options(song: Song, playlistId: String? = null) {
         optionsPlaylistId = playlistId
@@ -146,6 +162,21 @@ fun SongRow(
 @Composable
 fun UiHost() {
     val ui = LocalUi.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val target = ui.coverTarget
+        ui.coverTarget = null
+        if (uri != null && target != null) scope.launch {
+            val ok = CoverStore.set(ctx, target.first, uri, target.second)
+            ui.toast(if (ok) "Cover photo updated" else "Couldn't use that image")
+        }
+    }
+    LaunchedEffect(ui.coverLaunch) {
+        if (ui.coverLaunch > 0) runCatching {
+            coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+    }
     ui.optionsFor?.let { SongOptionsSheet(it, ui.optionsPlaylistId) { ui.optionsFor = null } }
     ui.addToPlaylist?.let { AddToPlaylistDialog(it) { ui.addToPlaylist = null } }
     ui.addToLibrary?.let { AddToLibraryDialog(it) { ui.addToLibrary = null } }
@@ -207,6 +238,10 @@ fun SongOptionsSheet(song: Song, playlistId: String?, onDismiss: () -> Unit) {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 runCatching { ctx.startActivity(Intent.createChooser(send, "Share ${song.title}")) }
                 onDismiss()
+            }
+            SheetAction(Icons.Rounded.Image, "Change cover photo") { ui.pickCover(listOf(song.key), song.title); onDismiss() }
+            if (CoverStore.hasCover(song.key)) {
+                SheetAction(Icons.Rounded.Delete, "Remove custom cover") { CoverStore.remove(ctx, listOf(song.key)); onDismiss() }
             }
             SheetAction(Icons.Rounded.Info, "Song info") { ui.info = song; onDismiss() }
             SheetAction(Icons.Rounded.VisibilityOff, "Hide this folder from the library") {

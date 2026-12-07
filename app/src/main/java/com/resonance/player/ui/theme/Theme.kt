@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -104,9 +105,23 @@ val LocalAppTheme = staticCompositionLocalOf { Themes.all.first() }
 
 private fun onColor(c: Color) = if (c.luminance() > 0.5f) Color(0xFF111111) else Color.White
 
+/** Nudges an accent colour until it stands out clearly against the background. */
+private fun readable(c: Color, dark: Boolean): Color {
+    var out = c
+    if (dark) {
+        repeat(6) { if (out.luminance() < 0.28f) out = lerp(out, Color.White, 0.25f) }
+    } else {
+        repeat(6) { if (out.luminance() > 0.38f) out = lerp(out, Color.Black, 0.2f) }
+    }
+    return out
+}
+
 fun AppTheme.scheme(dark: Boolean, amoled: Boolean): ColorScheme {
-    val bg = if (dark && amoled) Color.Black else background
-    val surf = if (dark && amoled) Color(0xFF0B0B0B) else surface
+    val bg = if (dark && amoled) Color.Black else if (isDark == null) (if (dark) Color(0xFF141218) else Color(0xFFFFFBFE)) else background
+    val surf = if (dark && amoled) Color(0xFF0B0B0B) else if (isDark == null) (if (dark) Color(0xFF1D1B20) else Color(0xFFFFFBFE)) else surface
+    val primary = readable(this.primary, dark)
+    val secondary = readable(this.secondary, dark)
+    val tertiary = readable(this.tertiary, dark)
     return if (dark) {
         val onBg = Color(0xFFECE6F0)
         darkColorScheme(
@@ -192,7 +207,14 @@ fun ResonanceTheme(themeId: String, darkMode: String, amoled: Boolean, content: 
         labelSmall = base.labelSmall.copy(fontFamily = ff, fontSize = 11.sp),
     )
     CompositionLocalProvider(LocalAppTheme provides effective.copy(isDark = dark)) {
-        MaterialTheme(colorScheme = scheme, typography = typography, content = content)
+        MaterialTheme(colorScheme = scheme, typography = typography) {
+            // Screens draw on plain Boxes, not Surfaces, so set the default text/icon colour here.
+            // Without this, text without an explicit colour falls back to black (unreadable on dark themes).
+            CompositionLocalProvider(
+                LocalContentColor provides scheme.onBackground,
+                content = content,
+            )
+        }
     }
 }
 

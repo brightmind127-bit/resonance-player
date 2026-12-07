@@ -10,6 +10,7 @@ class ResonanceApp : Application() {
         super.onCreate()
         Prefs.init(this)
         UserStore.init(this)
+        com.resonance.player.data.CoverStore.init(this)
         MusicRepository.init(this)
     }
 }

@@ -198,6 +198,18 @@ object PlayerConnection {
     fun move(from: Int, to: Int) = _controller.value?.moveMediaItem(from, to)
     fun clearQueue() = _controller.value?.let { it.stop(); it.clearMediaItems() }
 
+    /**
+     * Stops playback completely and hides the player and its notification.
+     * Library positions are saved first; the last queue stays saved so it can be resumed next time.
+     */
+    fun stopAndClose() = _controller.value?.let {
+        it.pause()
+        SleepTimer.cancel()
+        PlaybackExtras.abLoop.value = null
+        it.stop()
+        it.clearMediaItems()
+    }
+
     fun toggleShuffle() = _controller.value?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
 
     fun cycleRepeat() = _controller.value?.let {

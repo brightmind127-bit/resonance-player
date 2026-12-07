@@ -53,6 +53,16 @@ object Artwork {
     }
     private val missing = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    /** Bumped whenever a cover changes so on-screen images reload. */
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    fun invalidate(uris: List<String>) {
+        val set = uris.toSet()
+        cache.snapshot().keys.filter { it.substringBeforeLast('@') in set }.forEach { cache.remove(it) }
+        missing.removeAll(set)
+        version.value = version.value + 1
+    }
+
     fun cached(uri: String, size: Int): Bitmap? = cache.get("$uri@$size")
     fun isMissing(uri: String): Boolean = uri in missing
 
@@ -75,6 +85,15 @@ object Artwork {
     }
 
     private fun loadUncached(context: Context, uri: Uri, size: Int): Bitmap? {
+        com.resonance.player.data.CoverStore.fileFor(uri.toString())?.let { f ->
+            runCatching {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.absolutePath, opts)
+                var sample = 1
+                while (opts.outWidth / (sample * 2) >= size && opts.outHeight / (sample * 2) >= size) sample *= 2
+                BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+            }.getOrNull()?.let { return it }
+        }
         if (uri.authority == "media" && Build.VERSION.SDK_INT >= 29) {
             runCatching { return context.contentResolver.loadThumbnail(uri, Size(size, size), null) }
         }
