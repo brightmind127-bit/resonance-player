@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFFFFFFF" />
+    <!-- Dark by default so a widget is never a blank white box before it's drawn. Tinted at runtime. -->
+    <solid android:color="#FF1C1B1F" />
     <corners android:radius="24dp" />
 </shape>

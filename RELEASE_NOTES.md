@@ -1,3 +1,3 @@
-- Fixed: tapping a widget's play bar no longer starts or pauses anything — it only moves the position to where you tap
-- If the widget's item isn't the one playing, the tap moves its saved position, so it resumes from there next time
-- Tap the round marker on the bar to open a floating bar where you can drag the circle from start to end (Android doesn't allow dragging directly inside home-screen widgets)
+- Fixed: a newly added widget could stay blank white and not respond — widgets are now drawn immediately when you save their setup
+- Smoother widgets: cover colours and backgrounds are cached and overlapping refreshes are merged, so taps respond faster and the home screen doesn't lag
+- If a widget ever fails to draw, it now shows a short error message (tap it to open its setup) instead of a blank box

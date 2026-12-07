@@ -85,7 +85,7 @@ class WidgetConfigActivity : ComponentActivity() {
             ResonanceTheme(themeId, darkMode, amoled) {
                 ConfigScreen(initial) { cfg ->
                     WidgetConfigStore.put(this, widgetId, cfg)
-                    WidgetRenderer.update(this, widgetId)
+                    WidgetRenderer.renderNow(this, widgetId) // draw before closing so it's never left blank
                     setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
                     finish()
                 }

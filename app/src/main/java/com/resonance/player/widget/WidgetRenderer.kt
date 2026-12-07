@@ -58,13 +58,25 @@ object WidgetRenderer {
         AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, MusicWidgetProvider::class.java))
 
     /** Safe to call from anywhere; reads the player on the main thread, renders in the background. */
+    private val allQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Safe to call from anywhere. Overlapping requests are merged so refreshes never pile up. */
     fun updateAll(ctx: Context) {
         val app = ctx.applicationContext
+        if (!allQueued.compareAndSet(false, true)) return
         main.post {
             val ids = ids(app)
-            if (ids.isEmpty()) return@post
-            val now = readNow(app)
-            executor.execute { ids.forEach { runCatching { render(app, it, now) } } }
+            if (ids.isEmpty()) { allQueued.set(false); return@post }
+            executor.execute {
+                allQueued.set(false)
+                // Read the player state as late as possible so the newest state is drawn.
+                val nowRef = java.util.concurrent.atomic.AtomicReference<NowState>()
+                val latch = java.util.concurrent.CountDownLatch(1)
+                main.post { nowRef.set(readNow(app)); latch.countDown() }
+                latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                val now = nowRef.get() ?: return@execute
+                ids.forEach { renderSafely(app, it, now) }
+            }
         }
     }
 
@@ -72,9 +84,49 @@ object WidgetRenderer {
         val app = ctx.applicationContext
         main.post {
             val now = readNow(app)
-            executor.execute { runCatching { render(app, id, now) } }
+            executor.execute { renderSafely(app, id, now) }
         }
     }
+
+    /**
+     * Draws one widget right now on the calling (main) thread. Used when a widget is set up,
+     * because the phone may freeze the app as soon as the setup screen closes.
+     */
+    fun renderNow(ctx: Context, id: Int) {
+        val app = ctx.applicationContext
+        renderSafely(app, id, readNow(app))
+    }
+
+    /** Draws a widget; if anything fails, shows a short error on the widget instead of a blank box. */
+    private fun renderSafely(ctx: Context, id: Int, now: NowState) {
+        try {
+            render(ctx, id, now)
+        } catch (t: Throwable) {
+            val msg = (t.javaClass.simpleName + ": " + (t.message ?: "")).take(160)
+            ctx.getSharedPreferences("widget_errors", Context.MODE_PRIVATE).edit().putString("last", msg).apply()
+            runCatching {
+                val v = RemoteViews(ctx.packageName, R.layout.widget_medium).apply {
+                    setInt(R.id.bg, "setColorFilter", 0xFF1C1B1F.toInt())
+                    setTextViewText(R.id.title, "Ripple widget error")
+                    setTextViewText(R.id.subtitle, msg)
+                    setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(
+                        ctx, 600_000 + id,
+                        Intent(ctx, WidgetConfigActivity::class.java)
+                            .setAction(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                            .setData(android.net.Uri.parse("resonance://widget-error/$id"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ))
+                }
+                AppWidgetManager.getInstance(ctx).updateAppWidget(id, v)
+            }
+        }
+    }
+
+    // Caches so each refresh is cheap: cover colours per cover, and cover backgrounds.
+    private val paletteCache = android.util.LruCache<String, IntArray>(48)
+    private val coverBgCache = android.util.LruCache<String, Bitmap>(24)
 
     private fun readNow(ctx: Context): NowState {
         val p: Player? = PlaybackExtras.player
@@ -233,9 +285,16 @@ object WidgetRenderer {
         }
         // Dynamic cover styles: colours (and photo) taken from the current cover, like the in-app mini player.
         val coverStyle = cfg.style == WidgetConfig.STYLE_ARTWORK || cfg.style == WidgetConfig.STYLE_COVER_PHOTO
-        val palette = if (coverStyle && art != null) runCatching { Palette.from(art).generate() }.getOrNull() else null
-        val artMain = palette?.vibrantSwatch?.rgb ?: palette?.dominantSwatch?.rgb ?: palette?.mutedSwatch?.rgb ?: cfg.accent
-        val artAccent = palette?.lightVibrantSwatch?.rgb ?: palette?.vibrantSwatch?.rgb ?: artMain
+        val colours: IntArray? = if (coverStyle && art != null && d.artUri != null) {
+            paletteCache.get(d.artUri) ?: runCatching {
+                val pal = Palette.from(art).generate()
+                val main = pal.vibrantSwatch?.rgb ?: pal.dominantSwatch?.rgb ?: pal.mutedSwatch?.rgb ?: cfg.accent
+                val acc = pal.lightVibrantSwatch?.rgb ?: pal.vibrantSwatch?.rgb ?: main
+                intArrayOf(main, acc)
+            }.getOrNull()?.also { paletteCache.put(d.artUri, it) }
+        } else null
+        val artMain = colours?.get(0) ?: cfg.accent
+        val artAccent = colours?.get(1) ?: artMain
         if (coverStyle) fg = Color.WHITE
         val accent = when {
             cfg.style == WidgetConfig.STYLE_ACCENT -> fg
@@ -248,6 +307,8 @@ object WidgetRenderer {
         }
         val coverBgs = HashMap<Int, Bitmap>()
         fun coverBackground(layout: Int): Bitmap = coverBgs.getOrPut(layout) {
+          val cacheKey = "${d.artUri}|${cfg.style}|${cfg.opacity}|$layout|$artMain"
+          coverBgCache.get(cacheKey) ?: run {
             // Tiny bitmaps: the widget scales them up smoothly, which also gives a free soft blur.
             val (w, h) = when (layout) {
                 R.layout.widget_small -> 44 to 20
@@ -276,7 +337,8 @@ object WidgetRenderer {
                 }
                 c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
             }
-            bmp
+            bmp.also { coverBgCache.put(cacheKey, it) }
+          }
         }
 
         fun build(layout: Int): RemoteViews = RemoteViews(ctx.packageName, layout).apply {

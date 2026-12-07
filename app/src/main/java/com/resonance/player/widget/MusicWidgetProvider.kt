@@ -7,11 +7,12 @@ import android.os.Bundle
 
 class MusicWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        appWidgetIds.forEach { WidgetRenderer.update(context, it) }
+        // Draw right away while the system keeps us awake for this broadcast.
+        appWidgetIds.forEach { WidgetRenderer.renderNow(context, it) }
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
-        WidgetRenderer.update(context, appWidgetId)
+        WidgetRenderer.renderNow(context, appWidgetId)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
