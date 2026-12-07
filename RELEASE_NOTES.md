@@ -1,2 +1,2 @@
-- Update alerts are much faster: Ripple checks as soon as you open it and every time you come back to it
-- Background checks about every 30 minutes (when online), so the update notification arrives even if the app is closed
+- Drag to seek from your widget: tap the widget's play bar and a floating player bar pops up over your home screen with a big circle you can drag — let go to jump
+- The tap also jumps straight to the spot you touched; the floating bar has ±10s and play/pause, and closes by itself after a few seconds (or tap outside it)

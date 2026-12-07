@@ -40,6 +40,8 @@ private data class Display(
     val missing: Boolean = false,
     val posMs: Long = 0,
     val durMs: Long = 0,
+    /** This widget's own content is what's loaded in the player right now. */
+    val active: Boolean = false,
 )
 
 private data class NowState(
@@ -131,7 +133,8 @@ object WidgetRenderer {
     }
 
     private fun display(cfg: WidgetConfig, now: NowState): Display {
-        val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress, posMs = now.posMs, durMs = now.durMs)
+        val nowDisplay = Display(now.title, now.artist, "", now.artUri, now.playing, now.progress,
+            posMs = now.posMs, durMs = now.durMs, active = now.mediaId != null && PlaybackExtras.player?.currentMediaItem != null)
         when (cfg.source) {
             WidgetConfig.SOURCE_NOW -> {
                 val nowIsMusic = now.mediaId != null && MediaIds.parseBook(now.mediaId) == null &&
@@ -196,6 +199,7 @@ object WidgetRenderer {
                 else book.tracks.getOrNull(book.trackIndex)?.uri ?: book.tracks.firstOrNull()?.uri,
             playing = playingThis && now.playing,
             progress = if (playingThis) now.progress else (book.progress * 1000).toInt(),
+            active = playingThis && PlaybackExtras.player?.currentMediaItem != null,
             posMs = if (playingThis) now.posMs else book.positionMs,
             durMs = if (playingThis) now.durMs else book.tracks.getOrNull(book.trackIndex)?.durationMs ?: 0,
         )
@@ -397,8 +401,18 @@ object WidgetRenderer {
                 setOnClickPendingIntent(R.id.btn_rew, WidgetActions.pending(ctx, id, WidgetActions.REW))
                 setOnClickPendingIntent(R.id.btn_fwd, WidgetActions.pending(ctx, id, WidgetActions.FWD))
                 // Tap anywhere on the play bar to jump there (20 tap zones).
+                // Playing: tapping the bar jumps there and opens a floating bar you can drag.
+                // Not playing this widget's content: tapping the bar switches to it, like play.
                 if (layout != R.layout.widget_small) SEEK_IDS.forEachIndexed { i, zone ->
-                    setOnClickPendingIntent(zone, WidgetActions.pending(ctx, id, WidgetActions.SEEK_BASE + i))
+                    val pi = if (d.active) PendingIntent.getActivity(
+                        ctx, 700_000 + id * 32 + i,
+                        Intent(ctx, SeekPopupActivity::class.java)
+                            .putExtra(SeekPopupActivity.EXTRA_FRACTION, (i + 0.5f) / SEEK_IDS.size)
+                            .setData(android.net.Uri.parse("resonance://seek/$id/$i"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ) else WidgetActions.pending(ctx, id, WidgetActions.PLAY)
+                    setOnClickPendingIntent(zone, pi)
                 }
             }
             val open = PendingIntent.getActivity(

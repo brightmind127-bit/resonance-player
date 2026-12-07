@@ -70,6 +70,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.SeekPopupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity="com.resonance.player.seek"
+            android:theme="@style/Theme.Resonance.Popup" />
+
         <service
             android:name=".playback.PlaybackService"
             android:exported="true"
