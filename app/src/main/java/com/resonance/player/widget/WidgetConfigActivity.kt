@@ -160,6 +160,13 @@ private fun ConfigScreen(initial: WidgetConfig, onSave: (WidgetConfig) -> Unit) 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WidgetConfig.STYLE_NAMES.forEachIndexed { i, n -> FilterChip(cfg.style == i, { cfg = cfg.copy(style = i) }, label = { Text(n) }) }
         }
+        if (cfg.style == WidgetConfig.STYLE_ARTWORK || cfg.style == WidgetConfig.STYLE_COVER_PHOTO) {
+            Text(
+                if (cfg.style == WidgetConfig.STYLE_ARTWORK) "Background and play button take their colours from the cover of what's playing, and change with every track."
+                else "A soft, darkened version of the cover photo fills the background, and the play button matches its colours.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (cfg.style != WidgetConfig.STYLE_CLEAR) {
             Label("Background opacity ${cfg.opacity}%")
             Slider(cfg.opacity.toFloat(), { cfg = cfg.copy(opacity = it.toInt()) }, valueRange = 10f..100f)
@@ -208,7 +215,8 @@ private fun Preview(cfg: WidgetConfig, title: String) {
     val bgTarget = when (cfg.style) {
         WidgetConfig.STYLE_LIGHT -> Color.White
         WidgetConfig.STYLE_ACCENT -> Color(cfg.accent)
-        WidgetConfig.STYLE_ARTWORK -> Color(0xFF3A2B5C)
+        WidgetConfig.STYLE_ARTWORK -> Color(0xFF6B3F2A)
+        WidgetConfig.STYLE_COVER_PHOTO -> Color(0xFF44403C)
         WidgetConfig.STYLE_CLEAR -> Color.Transparent
         else -> Color.Black
     }

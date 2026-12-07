@@ -1,5 +1,4 @@
-- Widgets now look different by kind so you can tell them apart at a glance:
-  - Library widgets: double "barrier" frame and a small book badge
-  - Playlist widgets: dashed frame and a playlist badge
-  - Music widgets: clean, no frame
-- (Also includes the fix from the previous update: widgets never take over each other, plus the "A whole library" widget option)
+- New dynamic widget styles that follow the cover of what's playing, like the in-app mini player:
+  - Cover colours: a gradient from the cover's main colour, with a play button in its accent colour
+  - Cover photo: a soft, darkened version of the cover fills the background
+- Cover colours is now the default style for new widgets (change it any time: long-press the widget › reconfigure)

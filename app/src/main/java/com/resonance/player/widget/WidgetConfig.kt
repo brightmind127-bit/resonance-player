@@ -4,7 +4,7 @@ import android.content.Context
 
 /** Per-widget settings. Every widget instance has its own, so widgets are fully independent. */
 data class WidgetConfig(
-    val style: Int = STYLE_GLASS,
+    val style: Int = STYLE_ARTWORK, // dynamic cover colours by default
     val opacity: Int = 80,
     val accent: Int = 0xFF7C4DFF.toInt(),
     val source: String = SOURCE_NOW,
@@ -18,7 +18,8 @@ data class WidgetConfig(
         const val STYLE_ACCENT = 2
         const val STYLE_ARTWORK = 3
         const val STYLE_CLEAR = 4
-        val STYLE_NAMES = listOf("Dark glass", "Light", "Accent colour", "From album art", "Transparent")
+        const val STYLE_COVER_PHOTO = 5
+        val STYLE_NAMES = listOf("Dark glass", "Light", "Accent colour", "Cover colours (dynamic)", "Transparent", "Cover photo (dynamic)")
 
         /** Music only: keeps its own song while Library books play elsewhere. */
         const val SOURCE_NOW = "now"
@@ -47,7 +48,7 @@ object WidgetConfigStore {
         val k = "w$id."
         if (!p.contains(k + "style")) return WidgetConfig()
         return WidgetConfig(
-            style = p.getInt(k + "style", WidgetConfig.STYLE_GLASS),
+            style = p.getInt(k + "style", WidgetConfig.STYLE_ARTWORK),
             opacity = p.getInt(k + "opacity", 80),
             accent = p.getInt(k + "accent", 0xFF7C4DFF.toInt()),
             source = p.getString(k + "source", WidgetConfig.SOURCE_NOW) ?: WidgetConfig.SOURCE_NOW,

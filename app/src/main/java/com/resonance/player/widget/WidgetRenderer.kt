@@ -189,19 +189,69 @@ object WidgetRenderer {
         when (cfg.style) {
             WidgetConfig.STYLE_LIGHT -> { bg = Color.WHITE; fg = 0xFF1C1B1F.toInt() }
             WidgetConfig.STYLE_ACCENT -> { bg = cfg.accent; fg = contrast(cfg.accent) }
-            WidgetConfig.STYLE_ARTWORK -> {
-                val sw = art?.let { runCatching { Palette.from(it).generate() }.getOrNull() }
-                bg = sw?.darkVibrantSwatch?.rgb ?: sw?.dominantSwatch?.rgb ?: cfg.accent
-                fg = contrast(bg)
-            }
             WidgetConfig.STYLE_CLEAR -> { alpha = 0 }
         }
-        val accent = if (cfg.style == WidgetConfig.STYLE_ACCENT) fg else cfg.accent
-        val onAccent = if (cfg.style == WidgetConfig.STYLE_ACCENT) cfg.accent else contrast(cfg.accent)
+        // Dynamic cover styles: colours (and photo) taken from the current cover, like the in-app mini player.
+        val coverStyle = cfg.style == WidgetConfig.STYLE_ARTWORK || cfg.style == WidgetConfig.STYLE_COVER_PHOTO
+        val palette = if (coverStyle && art != null) runCatching { Palette.from(art).generate() }.getOrNull() else null
+        val artMain = palette?.vibrantSwatch?.rgb ?: palette?.dominantSwatch?.rgb ?: palette?.mutedSwatch?.rgb ?: cfg.accent
+        val artAccent = palette?.lightVibrantSwatch?.rgb ?: palette?.vibrantSwatch?.rgb ?: artMain
+        if (coverStyle) fg = Color.WHITE
+        val accent = when {
+            cfg.style == WidgetConfig.STYLE_ACCENT -> fg
+            coverStyle -> artAccent
+            else -> cfg.accent
+        }
+        val onAccent = when {
+            cfg.style == WidgetConfig.STYLE_ACCENT -> cfg.accent
+            else -> contrast(accent)
+        }
+        val coverBgs = HashMap<Int, Bitmap>()
+        fun coverBackground(layout: Int): Bitmap = coverBgs.getOrPut(layout) {
+            // Tiny bitmaps: the widget scales them up smoothly, which also gives a free soft blur.
+            val (w, h) = when (layout) {
+                R.layout.widget_small -> 44 to 20
+                R.layout.widget_square -> 36 to 40
+                R.layout.widget_large -> 64 to 32
+                else -> 64 to 16
+            }
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            val a = (cfg.opacity * 255 / 100).coerceIn(40, 255)
+            if (cfg.style == WidgetConfig.STYLE_COVER_PHOTO && art != null) {
+                val src = art
+                val scale = maxOf(w.toFloat() / src.width, h.toFloat() / src.height)
+                val sw = (src.width * scale).toInt().coerceAtLeast(1); val sh = (src.height * scale).toInt().coerceAtLeast(1)
+                val tiny = Bitmap.createScaledBitmap(src, (sw / 3).coerceAtLeast(1), (sh / 3).coerceAtLeast(1), true)
+                val scaled = Bitmap.createScaledBitmap(tiny, sw, sh, true)
+                val p = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply { this.alpha = a }
+                c.drawBitmap(scaled, (w - sw) / 2f, (h - sh) / 2f, p)
+                // Darken for readable white text.
+                c.drawColor(Color.argb((a * 0.45f).toInt(), 0, 0, 0))
+            } else {
+                val start = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(artMain, Color.BLACK, 0.35f), a)
+                val end = ColorUtils.setAlphaComponent(0xFF1E1E1E.toInt(), a)
+                val p = android.graphics.Paint().apply {
+                    shader = android.graphics.LinearGradient(0f, 0f, w.toFloat(), h * 0.4f, start, end, android.graphics.Shader.TileMode.CLAMP)
+                }
+                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
+            }
+            bmp
+        }
 
         fun build(layout: Int): RemoteViews = RemoteViews(ctx.packageName, layout).apply {
-            setInt(R.id.bg, "setColorFilter", bg)
-            setInt(R.id.bg, "setImageAlpha", alpha)
+            if (coverStyle) {
+                // The rounded shape behind clips the picture to the widget's rounded corners.
+                setInt(R.id.bg, "setBackgroundResource", R.drawable.widget_bg_clip)
+                setImageViewBitmap(R.id.bg, coverBackground(layout))
+                setInt(R.id.bg, "setColorFilter", Color.TRANSPARENT)
+                setInt(R.id.bg, "setImageAlpha", 255)
+            } else {
+                setInt(R.id.bg, "setBackgroundResource", 0)
+                setImageViewResource(R.id.bg, R.drawable.widget_bg)
+                setInt(R.id.bg, "setColorFilter", bg)
+                setInt(R.id.bg, "setImageAlpha", alpha)
+            }
             setTextViewText(R.id.title, d.title)
             setTextViewText(R.id.subtitle, d.subtitle)
             setTextColor(R.id.title, fg)
@@ -230,7 +280,7 @@ object WidgetRenderer {
                 else -> 0
             }
             if (kindFrame != 0) {
-                val frameColor = if (cfg.style == WidgetConfig.STYLE_ACCENT || cfg.style == WidgetConfig.STYLE_ARTWORK) fg else cfg.accent
+                val frameColor = if (cfg.style == WidgetConfig.STYLE_ACCENT || coverStyle) accent.takeIf { coverStyle } ?: fg else cfg.accent
                 setViewVisibility(R.id.frame, View.VISIBLE)
                 setImageViewResource(R.id.frame, kindFrame)
                 setInt(R.id.frame, "setColorFilter", frameColor)
